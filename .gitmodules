@@ -1,0 +1,3 @@
+[submodule "volume-renderer"]
+	path = volume-renderer
+	url = https://github.com/Donitzo/three.js-volume-renderer
