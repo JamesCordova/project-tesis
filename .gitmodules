@@ -1,3 +1,6 @@
 [submodule "volume-renderer"]
 	path = volume-renderer
 	url = https://github.com/Donitzo/three.js-volume-renderer
+[submodule "volume-renderer-ts"]
+	path = volume-renderer-ts
+	url = https://github.com/JamesCordova/volume-renderer-ts
