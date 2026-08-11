@@ -4,3 +4,6 @@
 [submodule "volume-renderer-ts"]
 	path = volume-renderer-ts
 	url = https://github.com/JamesCordova/volume-renderer-ts
+[submodule "api-repo"]
+	path = api-repo
+	url = https://github.com/JamesCordova/api-repo
