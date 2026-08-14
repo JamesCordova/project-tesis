@@ -37,13 +37,16 @@ no mocks) y haciendo requests HTTP reales contra él.
   igual.
 - `Dockerfile` multi-stage con `uv`; imagen construida y corrida contra
   Postgres/Redis/MinIO reales en contenedores separados.
-- 43 tests automatizados (unit con fakes + API con `TestClient`), 88%+
-  cobertura, `ruff` limpio, CI en GitHub Actions (tests + migraciones +
-  build de imagen Docker).
+- 53 tests automatizados: unit con fakes + API con `TestClient` + **10 de
+  integración con `testcontainers`** (Postgres/MinIO reales, efímeros,
+  automáticos en cada corrida) cubriendo los 4 adaptadores de infraestructura
+  al 100% (`SqlAlchemyUserRepository`, `SqlAlchemyStudyRepository`,
+  `SqlAlchemyVolumeRepository`, `MinioObjectStorage`) — antes solo se
+  verificaban a mano. 87%+ cobertura en el job rápido (sin Docker), `ruff`
+  limpio, CI con 4 jobs (`fast`, `integration`, `migrations`,
+  `docker-build`).
 
 **Pendiente explícito:**
-- `tests/integration/` con testcontainers contra Postgres/MinIO reales — hoy
-  esas rutas solo se verificaron manualmente, no están automatizadas.
 - Soporte de `Range` HTTP en la descarga del volumen (renderizado progresivo).
 - Endpoint `record_interaction` / interacciones de usuario (sección 9/21 del
   doc original) — no existe.
@@ -72,9 +75,13 @@ no mocks) y haciendo requests HTTP reales contra él.
 - `Dockerfile` con `libgomp1` (dependencia de sistema de SimpleITK, sin la
   cual falla al importar — encontrado construyendo la imagen real, no algo
   documentado de antemano).
-- 11 tests automatizados (funciones puras + adaptador real contra una serie
-  DICOM sintética generada con `pydicom` + orquestación de la tarea con
-  fakes), `ruff` limpio, CI con build de imagen Docker.
+- 17 tests automatizados: unit (funciones puras + adaptador SimpleITK real
+  contra una serie DICOM sintética + orquestación de la tarea con fakes) +
+  **6 de integración con `testcontainers`** (Postgres/MinIO reales) cubriendo
+  `PostgresStudyStatusRepository`, `PostgresVolumeRepository` y
+  `MinioObjectStorage` (`upload_from`/`download_to`) — antes solo se
+  verificaban a mano. `ruff` limpio, CI con 3 jobs (`fast`, `integration`,
+  `docker-build`).
 
 **Pendiente explícito:**
 - El formato de serialización del volumen (`.npz`) es una decisión de
@@ -85,6 +92,9 @@ no mocks) y haciendo requests HTTP reales contra él.
   hoy solo hay estados binarios por tabla, no un porcentaje.
 - Test de integración con un DICOM real de un dataset abierto (TCIA) — hoy
   solo se prueba contra una serie sintética con valores conocidos.
+- La tarea completa de Celery (`procesar_dicom_task` encolada de verdad vía
+  Redis) sigue verificándose solo manualmente — los tests de integración
+  prueban cada adaptador por separado, no la orquestación completa.
 
 ## `infra-repo` — orquestación
 
@@ -128,6 +138,14 @@ no mocks) y haciendo requests HTTP reales contra él.
   al implementar MinIO.
 - Todo el desarrollo con **`uv`**, no `pip`/`venv` a mano — `.python-version`
   + `uv.lock` versionados en ambos repos de aplicación.
+- **Fixtures async `scope="session"` + `pytest-asyncio`**: un motor de
+  SQLAlchemy de sesión completa (necesario para no recrear el contenedor de
+  Postgres en cada test) quedaba atado al primer event loop que
+  `pytest-asyncio` crea por test por defecto — el segundo test fallaba con
+  `cannot perform operation: another operation is in progress`. Se resolvió
+  fijando el *scope* del event loop a `"session"` en `pyproject.toml`
+  (`api-repo`, único repo con tests async — `worker-repo` es síncrono de
+  punta a punta y no tuvo este problema).
 
 ## Cómo verificar el estado actual
 
