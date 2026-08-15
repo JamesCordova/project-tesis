@@ -25,26 +25,29 @@ no mocks) y haciendo requests HTTP reales contra él.
   streaming (nunca carga el archivo completo en RAM).
 - `POST /estudios/{id}/confirmar-subida` `{filenames}` → verifica contra
   MinIO real que cada archivo existe, encola `procesar_dicom` en Redis.
-- `GET /estudios/{id}` → estado actual (`pending`/`processing`/`ready`/`failed`),
-  con autorización (dueño o profesor/admin; 403 para otros).
+- `GET /estudios/{id}` → estado actual (`pending`/`processing`/`ready`/`failed`)
+  **con progreso granular** (`stage`: `downloading_dicom`→`processing`→
+  `uploading_result`→`done`; `progress_percent`: 0→10→40→70-95→100),
+  actualizado por `worker-repo` entre pasos del pipeline, no solo al
+  empezar/terminar. Con autorización (dueño o profesor/admin; 403 para otros).
 - `GET /estudios/{id}/volumen?detail_level=preview|full` → proxy de streaming
   del resultado desde MinIO (nunca expone MinIO directo); 409 si aún no está
   listo, 422 si `detail_level` es inválido.
 - `/health`, `/health/ready` (liveness/readiness reales, con chequeo a
   Postgres).
-- Alembic con 4 migraciones aplicadas (`users`, `studies`, `processing_tasks`,
-  `volumes`) — única fuente de verdad del esquema, en dev y producción por
-  igual.
+- Alembic con 5 migraciones aplicadas (`users`, `studies`, `processing_tasks`,
+  `volumes`, columnas de progreso granular) — única fuente de verdad del
+  esquema, en dev y producción por igual.
 - `Dockerfile` multi-stage con `uv`; imagen construida y corrida contra
   Postgres/Redis/MinIO reales en contenedores separados.
-- 53 tests automatizados: unit con fakes + API con `TestClient` + **10 de
+- 55 tests automatizados: unit con fakes + API con `TestClient` + **12 de
   integración con `testcontainers`** (Postgres/MinIO reales, efímeros,
-  automáticos en cada corrida) cubriendo los 4 adaptadores de infraestructura
+  automáticos en cada corrida) cubriendo los 5 adaptadores de infraestructura
   al 100% (`SqlAlchemyUserRepository`, `SqlAlchemyStudyRepository`,
-  `SqlAlchemyVolumeRepository`, `MinioObjectStorage`) — antes solo se
-  verificaban a mano. 87%+ cobertura en el job rápido (sin Docker), `ruff`
-  limpio, CI con 4 jobs (`fast`, `integration`, `migrations`,
-  `docker-build`).
+  `SqlAlchemyVolumeRepository`, `SqlAlchemyProcessingTaskRepository`,
+  `MinioObjectStorage`) — antes solo se verificaban a mano. 87%+ cobertura en
+  el job rápido (sin Docker), `ruff` limpio, CI con 4 jobs (`fast`,
+  `integration`, `migrations`, `docker-build`).
 
 **Pendiente explícito:**
 - Soporte de `Range` HTTP en la descarga del volumen (renderizado progresivo).
@@ -71,25 +74,26 @@ no mocks) y haciendo requests HTTP reales contra él.
   Postgres).
 - Refleja el progreso en Postgres: `studies.status` + `processing_tasks`
   (`start_processing`/`mark_succeeded`/`mark_failed`, con `attempt_number` y
-  `error_message` real en caso de fallo).
+  `error_message` real en caso de fallo), **más `update_progress` entre cada
+  paso del pipeline** (`downloading_dicom` 10% → `processing` 40% →
+  `uploading_result` 70-95% → `done` 100%) — verificado con polling real
+  desde `api-repo` capturando la secuencia completa en vivo, sin forzar nada.
 - `Dockerfile` con `libgomp1` (dependencia de sistema de SimpleITK, sin la
   cual falla al importar — encontrado construyendo la imagen real, no algo
   documentado de antemano).
-- 17 tests automatizados: unit (funciones puras + adaptador SimpleITK real
+- 19 tests automatizados: unit (funciones puras + adaptador SimpleITK real
   contra una serie DICOM sintética + orquestación de la tarea con fakes) +
-  **6 de integración con `testcontainers`** (Postgres/MinIO reales) cubriendo
-  `PostgresStudyStatusRepository`, `PostgresVolumeRepository` y
-  `MinioObjectStorage` (`upload_from`/`download_to`) — antes solo se
-  verificaban a mano. `ruff` limpio, CI con 3 jobs (`fast`, `integration`,
-  `docker-build`).
+  **8 de integración con `testcontainers`** (Postgres/MinIO reales) cubriendo
+  `PostgresStudyStatusRepository` (incluido `update_progress`),
+  `PostgresVolumeRepository` y `MinioObjectStorage`
+  (`upload_from`/`download_to`) — antes solo se verificaban a mano. `ruff`
+  limpio, CI con 3 jobs (`fast`, `integration`, `docker-build`).
 
 **Pendiente explícito:**
 - El formato de serialización del volumen (`.npz`) es una decisión de
   conveniencia para probar el mecanismo completo, no la decisión final
   (NRRD/NIfTI/binario propio siguen abiertos, dependen de la elección de
   frontend — sección 20 del doc original).
-- Progreso granular (`stage`/`progress_percent`) durante el procesamiento —
-  hoy solo hay estados binarios por tabla, no un porcentaje.
 - Test de integración con un DICOM real de un dataset abierto (TCIA) — hoy
   solo se prueba contra una serie sintética con valores conocidos.
 - La tarea completa de Celery (`procesar_dicom_task` encolada de verdad vía
