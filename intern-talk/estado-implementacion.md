@@ -13,7 +13,10 @@ Existen 3 repos (`api-repo`, `worker-repo`, `infra-repo`, todos con remoto en
 consultar estado → descargar volumen** funciona de punta a punta, verificado
 levantando el stack completo con `docker compose up -d --build` en
 `infra-repo` (Postgres + Redis + MinIO + worker + api, los 5 servicios reales,
-no mocks) y haciendo requests HTTP reales contra él.
+no mocks) y haciendo requests HTTP reales contra él. El **cuestionario SUS**
+se verificó de la misma forma sobre ese mismo stack (submit real → score
+correcto → GET propio 200 → GET ajeno 403 → filas reales en Postgres con sus
+`CHECK constraints`).
 
 ## `api-repo` — Clean Architecture, FastAPI
 
@@ -40,26 +43,30 @@ no mocks) y haciendo requests HTTP reales contra él.
   (sección 9/21 del doc original), `metadata` en JSONB.
 - `/health`, `/health/ready` (liveness/readiness reales, con chequeo a
   Postgres).
-- Alembic con 6 migraciones aplicadas (`users`, `studies`, `processing_tasks`,
-  `volumes`, progreso granular, `sessions`+`interactions`) — única fuente de
-  verdad del esquema, en dev y producción por igual.
+- **Cuestionario SUS** (System Usability Scale): `POST /cuestionarios-sus`
+  `{session_id?, responses × 10}` (valida 10 respuestas cubriendo 1-10 sin
+  repetidas, calcula el puntaje con la fórmula estándar de Brooke 1996) y
+  `GET /cuestionarios-sus/{id}` (mismo esquema de autorización que
+  estudios/sesiones). `session_id` opcional por diseño — no ata la decisión
+  metodológica "por sesión vs. por participante" al esquema.
+- Alembic con 7 migraciones aplicadas (`users`, `studies`, `processing_tasks`,
+  `volumes`, progreso granular, `sessions`+`interactions`,
+  `sus_questionnaires`+`sus_responses`) — única fuente de verdad del esquema,
+  en dev y producción por igual.
 - `Dockerfile` multi-stage con `uv`; imagen construida y corrida contra
   Postgres/Redis/MinIO reales en contenedores separados.
-- 76 tests automatizados: unit con fakes + API con `TestClient` + **16 de
+- 101 tests automatizados: unit con fakes + API con `TestClient` + **19 de
   integración con `testcontainers`** (Postgres/MinIO reales, efímeros,
-  automáticos en cada corrida) cubriendo los 7 adaptadores de infraestructura
+  automáticos en cada corrida) cubriendo los 8 adaptadores de infraestructura
   al 100% (`SqlAlchemyUserRepository`, `SqlAlchemyStudyRepository`,
   `SqlAlchemyVolumeRepository`, `SqlAlchemyProcessingTaskRepository`,
   `SqlAlchemySessionRepository`, `SqlAlchemyInteractionRepository`,
-  `MinioObjectStorage`) — antes solo se verificaban a mano. 88%+ cobertura en
-  el job rápido (sin Docker), `ruff` limpio, CI con 4 jobs (`fast`,
-  `integration`, `migrations`, `docker-build`).
+  `SqlAlchemySusRepository`, `MinioObjectStorage`) — antes solo se verificaban
+  a mano. 95% cobertura total en el job rápido (sin Docker), `ruff` limpio, CI
+  con 4 jobs (`fast`, `integration`, `migrations`, `docker-build`).
 
 **Pendiente explícito:**
 - Soporte de `Range` HTTP en la descarga del volumen (renderizado progresivo).
-- Cuestionario SUS (`sus_questionnaires`/`sus_responses`) — no existe;
-  metodológicamente pendiente confirmar si es por sesión o por participante
-  (sección 20 del doc original).
 - Consentimiento informado — no existe (pendiente de confirmar con el comité
   de ética, sección 20 del doc original).
 
@@ -162,6 +169,13 @@ no mocks) y haciendo requests HTTP reales contra él.
   fijando el *scope* del event loop a `"session"` en `pyproject.toml`
   (`api-repo`, único repo con tests async — `worker-repo` es síncrono de
   punta a punta y no tuvo este problema).
+- **Errores dedicados por recurso, no reutilizados**: al implementar el
+  cuestionario SUS, la primera versión reutilizó
+  `SessionNotFoundError`/`SessionAccessDeniedError` para la autorización —
+  autocorregido antes de terminar la rebanada a
+  `SusQuestionnaireNotFoundError`/`SusQuestionnaireAccessDeniedError`
+  dedicados, siguiendo el patrón ya establecido de un par de errores por tipo
+  de recurso (`errors.py`).
 
 ## Cómo verificar el estado actual
 
