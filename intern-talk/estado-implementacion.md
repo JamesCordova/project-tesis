@@ -33,27 +33,33 @@ no mocks) y haciendo requests HTTP reales contra él.
 - `GET /estudios/{id}/volumen?detail_level=preview|full` → proxy de streaming
   del resultado desde MinIO (nunca expone MinIO directo); 409 si aún no está
   listo, 422 si `detail_level` es inválido.
+- **Sesiones e interacciones**: `POST /estudios/{id}/sesiones` (abre sesión,
+  no exige `ready`), `POST /sesiones/{id}/interacciones` `{action_type, metadata}`
+  (`user_id` derivado de la sesión, nunca del body), `POST /sesiones/{id}/fin`
+  (idempotente) — atribución de actividad para las métricas de la tesis
+  (sección 9/21 del doc original), `metadata` en JSONB.
 - `/health`, `/health/ready` (liveness/readiness reales, con chequeo a
   Postgres).
-- Alembic con 5 migraciones aplicadas (`users`, `studies`, `processing_tasks`,
-  `volumes`, columnas de progreso granular) — única fuente de verdad del
-  esquema, en dev y producción por igual.
+- Alembic con 6 migraciones aplicadas (`users`, `studies`, `processing_tasks`,
+  `volumes`, progreso granular, `sessions`+`interactions`) — única fuente de
+  verdad del esquema, en dev y producción por igual.
 - `Dockerfile` multi-stage con `uv`; imagen construida y corrida contra
   Postgres/Redis/MinIO reales en contenedores separados.
-- 55 tests automatizados: unit con fakes + API con `TestClient` + **12 de
+- 76 tests automatizados: unit con fakes + API con `TestClient` + **16 de
   integración con `testcontainers`** (Postgres/MinIO reales, efímeros,
-  automáticos en cada corrida) cubriendo los 5 adaptadores de infraestructura
+  automáticos en cada corrida) cubriendo los 7 adaptadores de infraestructura
   al 100% (`SqlAlchemyUserRepository`, `SqlAlchemyStudyRepository`,
   `SqlAlchemyVolumeRepository`, `SqlAlchemyProcessingTaskRepository`,
-  `MinioObjectStorage`) — antes solo se verificaban a mano. 87%+ cobertura en
+  `SqlAlchemySessionRepository`, `SqlAlchemyInteractionRepository`,
+  `MinioObjectStorage`) — antes solo se verificaban a mano. 88%+ cobertura en
   el job rápido (sin Docker), `ruff` limpio, CI con 4 jobs (`fast`,
   `integration`, `migrations`, `docker-build`).
 
 **Pendiente explícito:**
 - Soporte de `Range` HTTP en la descarga del volumen (renderizado progresivo).
-- Endpoint `record_interaction` / interacciones de usuario (sección 9/21 del
-  doc original) — no existe.
-- Cuestionario SUS (`sus_questionnaires`/`sus_responses`) — no existe.
+- Cuestionario SUS (`sus_questionnaires`/`sus_responses`) — no existe;
+  metodológicamente pendiente confirmar si es por sesión o por participante
+  (sección 20 del doc original).
 - Consentimiento informado — no existe (pendiente de confirmar con el comité
   de ética, sección 20 del doc original).
 
@@ -142,6 +148,12 @@ no mocks) y haciendo requests HTTP reales contra él.
   al implementar MinIO.
 - Todo el desarrollo con **`uv`**, no `pip`/`venv` a mano — `.python-version`
   + `uv.lock` versionados en ambos repos de aplicación.
+- **`server_default` en Alembic necesita `sa.text(...)`, no un string plano**:
+  pasar `server_default="'{}'::jsonb"` como string produce SQL inválido
+  (`'''{}''::jsonb'`, doble-quoteado) — SQLAlchemy lo trata como un valor
+  literal a escapar, no como SQL crudo. La forma correcta es
+  `server_default=sa.text("'{}'::jsonb")`. Encontrado corriendo la migración
+  real contra Postgres, no en revisión de código.
 - **Fixtures async `scope="session"` + `pytest-asyncio`**: un motor de
   SQLAlchemy de sesión completa (necesario para no recrear el contenedor de
   Postgres en cada test) quedaba atado al primer event loop que
