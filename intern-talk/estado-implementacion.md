@@ -117,7 +117,7 @@ paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
 - `Dockerfile` con `libgomp1` (dependencia de sistema de SimpleITK, sin la
   cual falla al importar — encontrado construyendo la imagen real, no algo
   documentado de antemano).
-- 20 tests automatizados: unit (funciones puras + adaptador SimpleITK real
+- 26 tests automatizados: unit (funciones puras + adaptador SimpleITK real
   contra una serie DICOM sintética + orquestación de la tarea con fakes) +
   **9 de integración con `testcontainers`** (Postgres/MinIO/**Redis** reales)
   cubriendo `PostgresStudyStatusRepository` (incluido `update_progress`),
@@ -130,10 +130,16 @@ paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
   último gap que quedaba "solo verificado a mano". `celery_app.py` pasó a
   100% de cobertura. `ruff` limpio, CI con 3 jobs (`fast`, `integration`,
   `docker-build`).
+- **Test contra un DICOM real** (`tests/unit/test_real_dicom_series.py`): una
+  serie CT real de 5 slices, des-identificada, incluida localmente por el
+  propio paquete `pydicom` (`pydicom.data`, sin red) — no TCIA
+  específicamente (inalcanzable desde este entorno, ver "Decisiones
+  tomadas"), pero cumple lo mismo que pedía el pendiente: datos DICOM reales,
+  no inventados. Verifica el rescale HU exacto contra los tags reales del
+  archivo, el spacing real, y que el pipeline completo corre sobre datos
+  reales.
 
-**Pendiente explícito:**
-- Test de integración con un DICOM real de un dataset abierto (TCIA) — hoy
-  solo se prueba contra una serie sintética con valores conocidos.
+**Pendiente explícito:** ninguno.
 
 ## `volume-renderer-ts` — frontend de visualización volumétrica
 
@@ -251,6 +257,16 @@ de formato de volumen a NIfTI, ver `worker-repo`), no tocar este repo.
   `volume-renderer-ts`), confirmando `isNIFTI() === true` y `dims`/`pixDims`
   genuinamente distintos entre `preview` (`[4,4,2]`, spacing 4mm) y `full`
   (`[16,16,8]`, spacing 1mm) del mismo estudio.
+- **TCIA inalcanzable desde este entorno, se usó una alternativa real
+  equivalente**: al ir a agregar el test con un DICOM real de TCIA (pendiente
+  desde el inicio), la API pública de TCIA dio timeout real (probado
+  directamente, mientras que otros hosts externos sí respondían normal —
+  no era una restricción general de red). En vez de depender de un fetch de
+  red frágil en cada corrida de tests/CI, se usó una serie CT real de 5
+  slices, des-identificada, ya incluida localmente por el propio paquete
+  `pydicom` para sus pruebas (`pydicom.data`) — cumple el mismo requisito del
+  documento original ("no datos propios de pacientes reales sin
+  desidentificar"), sin la fragilidad de una dependencia de red externa.
 
 ```bash
 # clonar los 3 repos como hermanos, luego:
