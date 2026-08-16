@@ -16,7 +16,9 @@ levantando el stack completo con `docker compose up -d --build` en
 no mocks) y haciendo requests HTTP reales contra él. El **cuestionario SUS**
 se verificó de la misma forma sobre ese mismo stack (submit real → score
 correcto → GET propio 200 → GET ajeno 403 → filas reales en Postgres con sus
-`CHECK constraints`).
+`CHECK constraints`). El **consentimiento informado** también, incluida la
+idempotencia real (aceptar dos veces → una sola fila en Postgres, misma
+`accepted_at`).
 
 ## `api-repo` — Clean Architecture, FastAPI
 
@@ -53,25 +55,30 @@ correcto → GET propio 200 → GET ajeno 403 → filas reales en Postgres con s
   `GET /cuestionarios-sus/{id}` (mismo esquema de autorización que
   estudios/sesiones). `session_id` opcional por diseño — no ata la decisión
   metodológica "por sesión vs. por participante" al esquema.
-- Alembic con 7 migraciones aplicadas (`users`, `studies`, `processing_tasks`,
+- **Consentimiento informado**: `POST /consentimiento` (registra la
+  aceptación del usuario autenticado, idempotente — `UNIQUE(user_id)` en el
+  esquema, no solo en el caso de uso) y `GET /consentimiento`
+  (`{accepted, accepted_at}` del usuario autenticado). Una sola vez por
+  participante, no bloqueante, sin versionar el texto del consentimiento
+  (confirmado con el asesor: sí se requiere para las pruebas de usabilidad).
+- Alembic con 8 migraciones aplicadas (`users`, `studies`, `processing_tasks`,
   `volumes`, progreso granular, `sessions`+`interactions`,
-  `sus_questionnaires`+`sus_responses`) — única fuente de verdad del esquema,
-  en dev y producción por igual.
+  `sus_questionnaires`+`sus_responses`, `consent_records`) — única fuente de
+  verdad del esquema, en dev y producción por igual.
 - `Dockerfile` multi-stage con `uv`; imagen construida y corrida contra
   Postgres/Redis/MinIO reales en contenedores separados.
-- 122 tests automatizados: unit con fakes + API con `TestClient` + **20 de
+- 133 tests automatizados: unit con fakes + API con `TestClient` + **22 de
   integración con `testcontainers`** (Postgres/MinIO reales, efímeros,
-  automáticos en cada corrida) cubriendo los 8 adaptadores de infraestructura
+  automáticos en cada corrida) cubriendo los 9 adaptadores de infraestructura
   al 100% (`SqlAlchemyUserRepository`, `SqlAlchemyStudyRepository`,
   `SqlAlchemyVolumeRepository`, `SqlAlchemyProcessingTaskRepository`,
   `SqlAlchemySessionRepository`, `SqlAlchemyInteractionRepository`,
-  `SqlAlchemySusRepository`, `MinioObjectStorage`) — antes solo se verificaban
-  a mano. 95% cobertura total en el job rápido (sin Docker), `ruff` limpio, CI
-  con 4 jobs (`fast`, `integration`, `migrations`, `docker-build`).
+  `SqlAlchemySusRepository`, `SqlAlchemyConsentRepository`,
+  `MinioObjectStorage`) — antes solo se verificaban a mano. 96% cobertura
+  total en el job rápido (sin Docker), `ruff` limpio, CI con 4 jobs (`fast`,
+  `integration`, `migrations`, `docker-build`).
 
-**Pendiente explícito:**
-- Consentimiento informado — no existe (pendiente de confirmar con el comité
-  de ética, sección 20 del doc original).
+**Pendiente explícito:** ninguno.
 
 ## `worker-repo` — Celery, procesamiento DICOM
 
@@ -179,6 +186,16 @@ correcto → GET propio 200 → GET ajeno 403 → filas reales en Postgres con s
   `SusQuestionnaireNotFoundError`/`SusQuestionnaireAccessDeniedError`
   dedicados, siguiendo el patrón ya establecido de un par de errores por tipo
   de recurso (`errors.py`).
+- **Consentimiento informado, confirmado y cerrado**: se confirmó con el
+  asesor/comité que sí se requiere para los participantes de las pruebas de
+  usabilidad. Diseño: una sola vez por participante (no por sesión), no
+  bloqueante (se registra, no impide usar la plataforma mientras no se
+  defina enforcement), y sin versionar el texto del consentimiento (solo el
+  hecho de haber aceptado y cuándo — el texto en sí vive fuera del backend).
+  La idempotencia ("aceptar de nuevo no crea un segundo registro") se
+  reforzó con `UNIQUE(user_id)` en el esquema, no solo en el caso de uso —
+  verificado con dos aceptaciones reales sobre HTTP y una sola fila real en
+  Postgres.
 
 ## Cómo verificar el estado actual
 
