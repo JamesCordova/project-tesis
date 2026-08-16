@@ -35,7 +35,11 @@ correcto → GET propio 200 → GET ajeno 403 → filas reales en Postgres con s
   empezar/terminar. Con autorización (dueño o profesor/admin; 403 para otros).
 - `GET /estudios/{id}/volumen?detail_level=preview|full` → proxy de streaming
   del resultado desde MinIO (nunca expone MinIO directo); 409 si aún no está
-  listo, 422 si `detail_level` es inválido.
+  listo, 422 si `detail_level` es inválido. **Soporta `Range` HTTP** (RFC
+  7233: `bytes=a-b`, `bytes=a-`, `bytes=-n`) → `206 Partial Content` con
+  `Content-Range`, o `416` con `Content-Range: bytes */{total}` si no es
+  satisfacible; el offset/length se pasan directo al `get_object` de MinIO,
+  sin recortar en la API.
 - **Sesiones e interacciones**: `POST /estudios/{id}/sesiones` (abre sesión,
   no exige `ready`), `POST /sesiones/{id}/interacciones` `{action_type, metadata}`
   (`user_id` derivado de la sesión, nunca del body), `POST /sesiones/{id}/fin`
@@ -55,7 +59,7 @@ correcto → GET propio 200 → GET ajeno 403 → filas reales en Postgres con s
   en dev y producción por igual.
 - `Dockerfile` multi-stage con `uv`; imagen construida y corrida contra
   Postgres/Redis/MinIO reales en contenedores separados.
-- 101 tests automatizados: unit con fakes + API con `TestClient` + **19 de
+- 122 tests automatizados: unit con fakes + API con `TestClient` + **20 de
   integración con `testcontainers`** (Postgres/MinIO reales, efímeros,
   automáticos en cada corrida) cubriendo los 8 adaptadores de infraestructura
   al 100% (`SqlAlchemyUserRepository`, `SqlAlchemyStudyRepository`,
@@ -66,7 +70,6 @@ correcto → GET propio 200 → GET ajeno 403 → filas reales en Postgres con s
   con 4 jobs (`fast`, `integration`, `migrations`, `docker-build`).
 
 **Pendiente explícito:**
-- Soporte de `Range` HTTP en la descarga del volumen (renderizado progresivo).
 - Consentimiento informado — no existe (pendiente de confirmar con el comité
   de ética, sección 20 del doc original).
 
