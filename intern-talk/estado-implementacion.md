@@ -104,13 +104,19 @@ idempotencia real (aceptar dos veces → una sola fila en Postgres, misma
 - `Dockerfile` con `libgomp1` (dependencia de sistema de SimpleITK, sin la
   cual falla al importar — encontrado construyendo la imagen real, no algo
   documentado de antemano).
-- 19 tests automatizados: unit (funciones puras + adaptador SimpleITK real
+- 20 tests automatizados: unit (funciones puras + adaptador SimpleITK real
   contra una serie DICOM sintética + orquestación de la tarea con fakes) +
-  **8 de integración con `testcontainers`** (Postgres/MinIO reales) cubriendo
-  `PostgresStudyStatusRepository` (incluido `update_progress`),
-  `PostgresVolumeRepository` y `MinioObjectStorage`
-  (`upload_from`/`download_to`) — antes solo se verificaban a mano. `ruff`
-  limpio, CI con 3 jobs (`fast`, `integration`, `docker-build`).
+  **9 de integración con `testcontainers`** (Postgres/MinIO/**Redis** reales)
+  cubriendo `PostgresStudyStatusRepository` (incluido `update_progress`),
+  `PostgresVolumeRepository`, `MinioObjectStorage`
+  (`upload_from`/`download_to`) — antes solo se verificaban a mano — y **la
+  orquestación completa de Celery**: `procesar_dicom_task` encolada de
+  verdad vía Redis real (broker + backend, `testcontainers`), consumida por
+  un worker de Celery real (`celery.contrib.testing.worker.start_worker`,
+  sin modo *eager*), que a su vez habla con Postgres/MinIO reales — cierra el
+  último gap que quedaba "solo verificado a mano". `celery_app.py` pasó a
+  100% de cobertura. `ruff` limpio, CI con 3 jobs (`fast`, `integration`,
+  `docker-build`).
 
 **Pendiente explícito:**
 - El formato de serialización del volumen (`.npz`) es una decisión de
@@ -119,9 +125,6 @@ idempotencia real (aceptar dos veces → una sola fila en Postgres, misma
   frontend — sección 20 del doc original).
 - Test de integración con un DICOM real de un dataset abierto (TCIA) — hoy
   solo se prueba contra una serie sintética con valores conocidos.
-- La tarea completa de Celery (`procesar_dicom_task` encolada de verdad vía
-  Redis) sigue verificándose solo manualmente — los tests de integración
-  prueban cada adaptador por separado, no la orquestación completa.
 
 ## `infra-repo` — orquestación
 
@@ -196,8 +199,15 @@ idempotencia real (aceptar dos veces → una sola fila en Postgres, misma
   reforzó con `UNIQUE(user_id)` en el esquema, no solo en el caso de uso —
   verificado con dos aceptaciones reales sobre HTTP y una sola fila real en
   Postgres.
-
-## Cómo verificar el estado actual
+- **Celery real vía `start_worker`, no modo *eager***: para probar la
+  orquestación completa sin levantar 3 procesos a mano, se usa
+  `celery.contrib.testing.worker.start_worker` (utilidad de la propia
+  librería Celery) apuntando `broker_url`/`result_backend` a un Redis real de
+  `testcontainers` — el mensaje viaja de verdad por Redis, a diferencia de
+  `task_always_eager=True` (que ejecutaría la tarea in-process, sin probar
+  nada de la cola). Los `settings` globales del módulo (que
+  `procesar_dicom_task` lee para construir sus adaptadores reales) se
+  redirigen a los containers del test y se revierten al terminar.
 
 ```bash
 # clonar los 3 repos como hermanos, luego:
