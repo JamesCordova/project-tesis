@@ -8,17 +8,29 @@
 
 ## Resumen ejecutivo
 
-Existen 3 repos (`api-repo`, `worker-repo`, `infra-repo`, todos con remoto en
-`github.com/JamesCordova/`). El flujo completo **subir estudio → procesar →
-consultar estado → descargar volumen** funciona de punta a punta, verificado
-levantando el stack completo con `docker compose up -d --build` en
-`infra-repo` (Postgres + Redis + MinIO + worker + api, los 5 servicios reales,
-no mocks) y haciendo requests HTTP reales contra él. El **cuestionario SUS**
-se verificó de la misma forma sobre ese mismo stack (submit real → score
-correcto → GET propio 200 → GET ajeno 403 → filas reales en Postgres con sus
-`CHECK constraints`). El **consentimiento informado** también, incluida la
-idempotencia real (aceptar dos veces → una sola fila en Postgres, misma
-`accepted_at`).
+Existen 3 repos de backend (`api-repo`, `worker-repo`, `infra-repo`, todos con
+remoto en `github.com/JamesCordova/`) más el frontend de visualización
+volumétrica, `volume-renderer-ts` (también `github.com/JamesCordova/`, un
+port a TypeScript del render de Three.js de `Donitzo/three.js-volume-renderer`,
+incluido como submódulo de referencia — `volume-renderer`). El flujo completo
+**subir estudio → procesar → consultar estado → descargar volumen** funciona
+de punta a punta, verificado levantando el stack completo con
+`docker compose up -d --build` en `infra-repo` (Postgres + Redis + MinIO +
+worker + api, los 5 servicios reales, no mocks) y haciendo requests HTTP
+reales contra él. El **cuestionario SUS** se verificó de la misma forma sobre
+ese mismo stack (submit real → score correcto → GET propio 200 → GET ajeno
+403 → filas reales en Postgres con sus `CHECK constraints`). El
+**consentimiento informado** también, incluida la idempotencia real (aceptar
+dos veces → una sola fila en Postgres, misma `accepted_at`).
+
+**Decisión de formato del volumen, cerrada**: NIfTI comprimido (`.nii.gz`) —
+antes "pendiente" (sección 20 del documento original), se cerró al revisar
+`volume-renderer-ts` y confirmar que ya lee NIfTI (`nifti-reader-js`);
+`worker-repo` serializa a ese formato con SimpleITK (sin agregar
+dependencias nuevas). Verificado con la librería real del frontend: el
+`.nii.gz` descargado por HTTP real se parseó con `nifti-reader-js` (mismo
+paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
+`dims`/`pixDims` distintos entre `preview` y `full` del mismo estudio.
 
 ## `api-repo` — Clean Architecture, FastAPI
 
@@ -90,10 +102,11 @@ idempotencia real (aceptar dos veces → una sola fila en Postgres, misma
   y normalización (el costo mayor) se hacen una sola vez.
 - Descarga los archivos desde MinIO (mismas *keys* que subió `api-repo`) a un
   directorio temporal que se autolimpia.
-- Sube **cada nivel de detalle** (`.npz` de numpy — **no** es la decisión
-  final de formato, ver pendientes) de vuelta a MinIO por separado y registra
-  una fila en `volumes` por cada uno; si algo falla a mitad, no queda ninguna
-  fila registrada a medias (las subidas se completan todas antes de tocar
+- Sube **cada nivel de detalle** (NIfTI comprimido `.nii.gz`, vía
+  `SimpleItkVolumeSerializer` — decisión de formato ya cerrada, ver
+  "Decisiones tomadas") de vuelta a MinIO por separado y registra una fila en
+  `volumes` por cada uno; si algo falla a mitad, no queda ninguna fila
+  registrada a medias (las subidas se completan todas antes de tocar
   Postgres).
 - Refleja el progreso en Postgres: `studies.status` + `processing_tasks`
   (`start_processing`/`mark_succeeded`/`mark_failed`, con `attempt_number` y
@@ -119,12 +132,29 @@ idempotencia real (aceptar dos veces → una sola fila en Postgres, misma
   `docker-build`).
 
 **Pendiente explícito:**
-- El formato de serialización del volumen (`.npz`) es una decisión de
-  conveniencia para probar el mecanismo completo, no la decisión final
-  (NRRD/NIfTI/binario propio siguen abiertos, dependen de la elección de
-  frontend — sección 20 del doc original).
 - Test de integración con un DICOM real de un dataset abierto (TCIA) — hoy
   solo se prueba contra una serie sintética con valores conocidos.
+
+## `volume-renderer-ts` — frontend de visualización volumétrica
+
+**Estado**: repo propio (`github.com/JamesCordova/volume-renderer-ts`), en su
+commit inicial — un port a TypeScript del render de Three.js de
+`Donitzo/three.js-volume-renderer` (incluido como submódulo de referencia,
+`volume-renderer`, sin tocar). Hoy es una demo standalone que carga muestras
+NIfTI locales (`public/nifti_samples/*.nii.gz`) — **sin ninguna integración
+con el backend todavía**: sin `fetch` al API, sin auth, sin consumir
+sesiones/interacciones/SUS/consentimiento.
+
+**Implementado y verificado:** nada del lado de integración backend↔frontend
+— el trabajo hecho esta sesión fue del lado del backend (cerrar la decisión
+de formato de volumen a NIfTI, ver `worker-repo`), no tocar este repo.
+
+**Pendiente explícito:**
+- Toda la integración con `api-repo`: login/registro, descargar el volumen
+  real vía `GET /estudios/{id}/volumen` (en vez de las muestras locales),
+  LOD (elegir `preview`/`full`), sesiones/interacciones (instrumentar la UI
+  para emitir eventos reales), cuestionario SUS y consentimiento informado
+  como pantallas reales.
 
 ## `infra-repo` — orquestación
 
@@ -208,6 +238,19 @@ idempotencia real (aceptar dos veces → una sola fila en Postgres, misma
   nada de la cola). Los `settings` globales del módulo (que
   `procesar_dicom_task` lee para construir sus adaptadores reales) se
   redirigen a los containers del test y se revierten al terminar.
+- **Formato del volumen: NIfTI, no `.npz`** — se revisó `volume-renderer-ts`
+  (el frontend) y se confirmó que ya lee NIfTI (`nifti-reader-js`), así que
+  se cerró la decisión pendiente cambiando `worker-repo` (único que escribe
+  el archivo; `api-repo` solo hace streaming de bytes, no le importa el
+  formato) para serializar con `SimpleItkVolumeSerializer` (`sitk.WriteImage`
+  a `.nii.gz`) en vez de `numpy.savez_compressed`. Se reusó SimpleITK — ya
+  una dependencia para leer DICOM — en vez de agregar `nibabel` u otra
+  librería nueva solo para escribir NIfTI. Verificado con la librería real
+  del frontend, no solo con SimpleITK de vuelta: el `.nii.gz` descargado por
+  HTTP real se parseó con `nifti-reader-js` (mismo paquete que usa
+  `volume-renderer-ts`), confirmando `isNIFTI() === true` y `dims`/`pixDims`
+  genuinamente distintos entre `preview` (`[4,4,2]`, spacing 4mm) y `full`
+  (`[16,16,8]`, spacing 1mm) del mismo estudio.
 
 ```bash
 # clonar los 3 repos como hermanos, luego:
