@@ -45,11 +45,14 @@ paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
   streaming (nunca carga el archivo completo en RAM).
 - `POST /estudios/{id}/confirmar-subida` `{filenames}` → verifica contra
   MinIO real que cada archivo existe, encola `procesar_dicom` en Redis.
-- `POST /estudios/{id}/confirmar-subida-raw` `{filename, dims, dtype, spacing}`
+- `POST /estudios/{id}/confirmar-subida-raw` `{filename, dims, dtype, spacing, value_range?}`
   → camino alternativo para un volumen `.raw` (sin cabecera, subido con el
   mismo `PUT` de arriba): el cliente declara dims/dtype/spacing porque el
   archivo no los trae, se valida (dtype contra allowlist, positivos) y
-  encola `procesar_volumen_raw` en `worker-repo`.
+  encola `procesar_volumen_raw` en `worker-repo`. `value_range` opcional:
+  sin él, min-max automático; si el cliente sabe que sus valores son HU
+  real (típico en `.raw` de 16 bits sin comprimir), declara la ventana a
+  mostrar en vez de dejar que min-max estire entre aire y hueso.
 - `GET /estudios/{id}` → estado actual (`pending`/`processing`/`ready`/`failed`)
   **con progreso granular** (`stage`: `downloading_dicom`→`processing`→
   `uploading_result`→`done`; `progress_percent`: 0→10→40→70-95→100),
@@ -90,7 +93,7 @@ paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
   verdad del esquema, en dev y producción por igual.
 - `Dockerfile` multi-stage con `uv`; imagen construida y corrida contra
   Postgres/Redis/MinIO reales en contenedores separados.
-- 154 tests automatizados: unit con fakes + API con `TestClient` + **24 de
+- 158 tests automatizados: unit con fakes + API con `TestClient` + **24 de
   integración con `testcontainers`** (Postgres/MinIO reales, efímeros,
   automáticos en cada corrida) cubriendo los 9 adaptadores de infraestructura
   al 100% (`SqlAlchemyUserRepository`, `SqlAlchemyStudyRepository`,
@@ -124,7 +127,10 @@ paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
   cliente declara dims/dtype/spacing (ver `api-repo`), el worker arma el
   `Volume` directo con `np.fromfile(...).reshape(dims)` y usa
   `domain/minmax.py` (`normalize_minmax`) en vez de `normalize_hounsfield`
-  (los valores de un `.raw` no son HU calibrados). De ahí en más comparte el
+  por defecto (los valores de un `.raw` no son HU calibrados) — salvo que
+  el cliente declare `value_range` (típico en `.raw` de 16 bits que SÍ es
+  HU real conocido), en cuyo caso se usa `normalize_range` (misma fórmula
+  clip+escala, nombre genérico) con esa ventana. De ahí en más comparte el
   mismo camino que un DICOM (resample por LOD + serializar a NIfTI) —
   refactor de `celery_app.py` (`_finish_processing`) para no duplicar esa
   parte entre los dos caminos.
@@ -137,9 +143,11 @@ paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
 - `Dockerfile` con `libgomp1` (dependencia de sistema de SimpleITK, sin la
   cual falla al importar — encontrado construyendo la imagen real, no algo
   documentado de antemano).
-- 34 tests automatizados: unit (funciones puras + adaptador SimpleITK real
+- 39 tests automatizados: unit (funciones puras + adaptador SimpleITK real
   contra una serie DICOM sintética + orquestación de la tarea con fakes,
-  para los dos caminos DICOM y RAW) + **10 de integración con
+  para los dos caminos DICOM y RAW, incluido `value_range` vs. min-max
+  automático con un `CapturingVolumeSerializer` que verifica los valores
+  normalizados reales) + **10 de integración con
   `testcontainers`** (Postgres/MinIO/**Redis** reales) cubriendo
   `PostgresStudyStatusRepository` (incluido `update_progress`),
   `PostgresVolumeRepository`, `MinioObjectStorage`
@@ -182,7 +190,9 @@ original.
   nunca se enteran de que hubo un zip, no rompe el diseño "un archivo = una
   llamada"), **subir volumen RAW** (sin cabecera: el usuario declara
   dims/dtype/spacing porque el archivo no los trae, sube y confirma vía
-  `confirmar-subida-raw`, encola `procesar_volumen_raw` en `worker-repo`),
+  `confirmar-subida-raw`, encola `procesar_volumen_raw` en `worker-repo`;
+  toggle opcional "Declarar ventana HU" + mínimo/máximo para cuando el
+  `.raw` sí trae HU real conocido, en vez de min-max automático),
   "Mis Estudios" (lista real, elegir LOD `preview`/`full`, cargar — reemplaza
   la descarga de muestras locales, y si un estudio falló muestra el motivo
   real en vez de un mensaje genérico), sesiones/interacciones (abre sesión
@@ -214,6 +224,13 @@ original.
   con `dims=[8,16,16]`, `dtype=uint8`, `spacing=[2.0,1.0,1.0]` → `ready` →
   NIfTI resultante con `dims:[16,16,16]`, coincide exacto con la geometría
   física esperada (16×16×16mm resampleados a 1mm isotrópico).
+- **`value_range` (ventana HU opcional) verificado con valores conocidos de
+  punta a punta**: volumen sintético `int16` `[-1000,0,1000]` (aire/tejido/
+  hueso) — sin ventana dio `[0,0.5,1]` (min-max automático); con la misma
+  ventana que el rango observado dio idéntico (equivalente matemático); con
+  una ventana más ancha (`[-2000,2000]`) dio `[0.25,0.5,0.75]` —
+  genuinamente distinto, leyendo los píxeles reales del `.nii.gz` resultante
+  con `nifti-reader-js`, no solo el estado `ready`.
 - **No verificado de forma automatizada**: no hay navegador automatizado en
   este entorno — el flujo completo *dentro* de la UI real se probó a mano
   por el usuario, no vía un script mío. Ver README de `volume-renderer-ts`.
@@ -342,6 +359,25 @@ original.
   logica de validacion, compartiendo solo la parte realmente identica
   (subir resultado + registrar + marcar succeeded, extraida a
   `_finish_processing` en `celery_app.py`).
+- **`value_range` opcional para `.raw`, en vez de min-max siempre**: min-max
+  automatico es la eleccion correcta por defecto (no hay forma de saber si
+  los valores tienen alguna escala fisica), pero tiene un problema real con
+  datos que SI son HU real de rango ancho sin comprimir (ej. un `.raw` de
+  16 bits, `int16`/`uint16`, con el rango completo aire-hueso de un CT):
+  estirar 0-1 entre esos extremos aplasta el tejido de interes (angosto,
+  -100 a 100 HU) en una franja minima de contraste -- el mismo problema
+  "al reves" de aplicarle la ventana HU a datos que NO son HU (ver mas
+  arriba, la decision original de NIfTI). Se agrego `domain/minmax.py:normalize_range`
+  (misma formula clip+escala que `normalize_hounsfield`, nombre generico) y
+  un `value_range` opcional en toda la cadena (schema de `api-repo` ->
+  `ConfirmRawVolumeUpload` -> `TaskQueue.enqueue_raw_processing` -> tarea de
+  Celery -> `_process_raw_volume`) -- sin el, sigue siendo min-max
+  automatico (cero cambio de comportamiento para el caso ya probado).
+  Verificado con valores conocidos (aire=-1000, tejido=0, hueso=1000): sin
+  ventana declarada da `[0, 0.5, 1]`; con una ventana mas ancha
+  (`[-2000,2000]`) da `[0.25, 0.5, 0.75]` -- genuinamente distinto, leyendo
+  los pixeles reales del NIfTI resultante, no solo que el estudio llego a
+  `ready`.
 - **Imagen Docker vieja tras un reinicio de Docker Desktop**: la VM de WSL2
   que corre el motor de Docker se detuvo a mitad de un build (`docker
   compose up -d --build`) sin avisar (el comando igual reporto exit 0) --
