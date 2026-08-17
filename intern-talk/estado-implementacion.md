@@ -1,10 +1,11 @@
 # Estado de implementación — Axial (snapshot)
 
 > Este documento registra **qué existe y está verificado de verdad** frente a
-> lo diseñado en `arquitectura-backend-ct-volumetrico.md` y
-> `arquitectura-backend-clean-architecture.md`. Esos dos documentos son de
-> diseño/discusión; este es un corte de estado — se desactualiza con cada
-> sesión de trabajo, no se mantiene línea por línea.
+> lo diseñado en `arquitectura-backend-ct-volumetrico.md`,
+> `arquitectura-backend-clean-architecture.md` y (para el frontend)
+> `arquitectura-frontend-react.md`. Esos documentos son de diseño/discusión;
+> este es un corte de estado — se desactualiza con cada sesión de trabajo, no
+> se mantiene línea por línea.
 
 ## Resumen ejecutivo
 
@@ -38,9 +39,18 @@ paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
 - Auth: `POST /auth/registro`, `POST /auth/login`, `GET /auth/me` (JWT +
   bcrypt + UUIDv7).
 - `POST /estudios` `{name}` → crea `Study` en Postgres.
-- `GET /estudios` → lista los estudios visibles para el usuario (los propios
-  si es estudiante, todos si es profesor/admin) — agregado para que el
-  frontend pueda mostrar "tus estudios" sin ya saber el `study_id`.
+- `GET /estudios` → lista **todos** los estudios, a cualquier usuario
+  autenticado, sin filtrar por quién los subió (`StudyRepository.list_all`)
+  — Axial es una biblioteca compartida para la clase (datasets
+  abiertos/sintéticos, no datos reales de terceros), no un sistema de
+  documentos personales. Decisión posterior a la implementación inicial
+  (que sí filtraba por dueño/rol) — ver "Decisiones tomadas" y
+  `arquitectura-frontend-react.md` para el razonamiento completo. Se
+  extendió la misma decisión a `GET /estudios/{id}`, `GET
+  /estudios/{id}/volumen` y `POST /estudios/{id}/sesiones` (antes
+  restringidos a dueño/staff, ahora sin restricción) — los endpoints de
+  **subida** siguen restringidos al dueño (agregar/confirmar archivos de un
+  estudio ajeno sigue dando 403).
 - `PUT /estudios/{id}/archivos/{filename}` → sube un slice DICOM a MinIO en
   streaming (nunca carga el archivo completo en RAM).
 - `POST /estudios/{id}/confirmar-subida` `{filenames}` → verifica contra
@@ -93,7 +103,7 @@ paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
   verdad del esquema, en dev y producción por igual.
 - `Dockerfile` multi-stage con `uv`; imagen construida y corrida contra
   Postgres/Redis/MinIO reales en contenedores separados.
-- 158 tests automatizados: unit con fakes + API con `TestClient` + **24 de
+- 155 tests automatizados: unit con fakes + API con `TestClient` + **24 de
   integración con `testcontainers`** (Postgres/MinIO reales, efímeros,
   automáticos en cada corrida) cubriendo los 9 adaptadores de infraestructura
   al 100% (`SqlAlchemyUserRepository`, `SqlAlchemyStudyRepository`,
@@ -235,12 +245,20 @@ original.
   este entorno — el flujo completo *dentro* de la UI real se probó a mano
   por el usuario, no vía un script mío. Ver README de `volume-renderer-ts`.
 
-**Pendiente explícito:**
+**Pendiente explícito — migración a React**: `lil-gui` sirvió para probar el
+backend de punta a punta, pero no es una interfaz real (sin formularios/
+galería/layout responsive). Ver
+[`arquitectura-frontend-react.md`](./arquitectura-frontend-react.md) para el
+plan completo (React + Vite, canvas de Three.js intacto por fuera, sin
+Next.js ni `react-three-fiber`, división explícita de qué controles pasan a
+React — cuenta/biblioteca/subida/SUS/consentimiento/ventaneo-paleta-recorte
+— y cuáles se quedan como perillas de desarrollo en `lil-gui`). No empezado
+todavía.
 - Más tipos de interacción además de `rotar_volumen`/`cargar_volumen` (ej.
   cambios de paleta/ventana HU) si el análisis de usabilidad de la tesis lo
   pide — se dejó acotado a lo mínimo significativo.
 - Login real (hoy el password es un input de texto plano de `lil-gui`, sin
-  `type="password"`).
+  `type="password"` — se resuelve como parte de la migración a React).
 - Poll automático para estudios `pending`/`processing` en la lista (hoy solo
   avisa que no está listo).
 
@@ -388,6 +406,24 @@ original.
   `/openapi.json` real contra las rutas esperadas, no asumiendo que "build
   exitoso" implicaba "contenedor actualizado". Se resolvio con
   `docker compose build --no-cache` + `up -d --force-recreate`.
+- **Estudios visibles para todos, no solo para el dueno**: la implementacion
+  inicial de `GET /estudios`/`GET /estudios/{id}`/`GET
+  /estudios/{id}/volumen`/`POST /estudios/{id}/sesiones` filtraba por
+  dueno/rol (estudiante ve los suyos, profesor/admin ven todos) -- un
+  default heredado de como se diseño `GetStudy` originalmente, aplicado sin
+  cuestionarlo tambien a la lista y al resto de endpoints de lectura. Se
+  corrigio a peticion explicita: Axial es una biblioteca compartida
+  (datasets abiertos/sinteticos, no datos reales de pacientes de terceros,
+  seccion 9/21 del documento original), no un sistema de documentos
+  personales -- filtrar por dueno nunca modelo correctamente el caso de uso
+  real. Los endpoints de **subida** (`PUT`, `confirmar-subida[-raw]`) y las
+  operaciones sobre una **sesion ya abierta** (terminarla, registrar
+  interacciones) siguen restringidos al dueño/a quien abrio la sesion --
+  son dos categorias de autorizacion distintas ("¿puedo ver/usar esto?" vs.
+  "¿puedo modificar esto que es mio?"), solo la primera cambio. Verificado
+  con un usuario nuevo (que nunca subio nada) consultando/descargando/
+  abriendo sesion en un estudio real subido por otra cuenta, contra el
+  stack reconstruido.
 
 ```bash
 # clonar los 3 repos como hermanos, luego:
