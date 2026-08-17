@@ -38,15 +38,26 @@ paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
 - Auth: `POST /auth/registro`, `POST /auth/login`, `GET /auth/me` (JWT +
   bcrypt + UUIDv7).
 - `POST /estudios` `{name}` → crea `Study` en Postgres.
+- `GET /estudios` → lista los estudios visibles para el usuario (los propios
+  si es estudiante, todos si es profesor/admin) — agregado para que el
+  frontend pueda mostrar "tus estudios" sin ya saber el `study_id`.
 - `PUT /estudios/{id}/archivos/{filename}` → sube un slice DICOM a MinIO en
   streaming (nunca carga el archivo completo en RAM).
 - `POST /estudios/{id}/confirmar-subida` `{filenames}` → verifica contra
   MinIO real que cada archivo existe, encola `procesar_dicom` en Redis.
+- `POST /estudios/{id}/confirmar-subida-raw` `{filename, dims, dtype, spacing}`
+  → camino alternativo para un volumen `.raw` (sin cabecera, subido con el
+  mismo `PUT` de arriba): el cliente declara dims/dtype/spacing porque el
+  archivo no los trae, se valida (dtype contra allowlist, positivos) y
+  encola `procesar_volumen_raw` en `worker-repo`.
 - `GET /estudios/{id}` → estado actual (`pending`/`processing`/`ready`/`failed`)
   **con progreso granular** (`stage`: `downloading_dicom`→`processing`→
   `uploading_result`→`done`; `progress_percent`: 0→10→40→70-95→100),
   actualizado por `worker-repo` entre pasos del pipeline, no solo al
   empezar/terminar. Con autorización (dueño o profesor/admin; 403 para otros).
+  Cuando `status=failed`, incluye `error_message` con el motivo real (antes
+  quedaba solo en Postgres, sin llegar al cliente — encontrado probando el
+  frontend real contra un archivo DICOM inválido).
 - `GET /estudios/{id}/volumen?detail_level=preview|full` → proxy de streaming
   del resultado desde MinIO (nunca expone MinIO directo); 409 si aún no está
   listo, 422 si `detail_level` es inválido. **Soporta `Range` HTTP** (RFC
@@ -79,7 +90,7 @@ paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
   verdad del esquema, en dev y producción por igual.
 - `Dockerfile` multi-stage con `uv`; imagen construida y corrida contra
   Postgres/Redis/MinIO reales en contenedores separados.
-- 133 tests automatizados: unit con fakes + API con `TestClient` + **22 de
+- 154 tests automatizados: unit con fakes + API con `TestClient` + **24 de
   integración con `testcontainers`** (Postgres/MinIO reales, efímeros,
   automáticos en cada corrida) cubriendo los 9 adaptadores de infraestructura
   al 100% (`SqlAlchemyUserRepository`, `SqlAlchemyStudyRepository`,
@@ -108,6 +119,15 @@ paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
   `volumes` por cada uno; si algo falla a mitad, no queda ninguna fila
   registrada a medias (las subidas se completan todas antes de tocar
   Postgres).
+- **Segundo camino de entrada: `procesar_volumen_raw`** (tarea de Celery
+  separada de `procesar_dicom`) para volúmenes `.raw` sin cabecera — el
+  cliente declara dims/dtype/spacing (ver `api-repo`), el worker arma el
+  `Volume` directo con `np.fromfile(...).reshape(dims)` y usa
+  `domain/minmax.py` (`normalize_minmax`) en vez de `normalize_hounsfield`
+  (los valores de un `.raw` no son HU calibrados). De ahí en más comparte el
+  mismo camino que un DICOM (resample por LOD + serializar a NIfTI) —
+  refactor de `celery_app.py` (`_finish_processing`) para no duplicar esa
+  parte entre los dos caminos.
 - Refleja el progreso en Postgres: `studies.status` + `processing_tasks`
   (`start_processing`/`mark_succeeded`/`mark_failed`, con `attempt_number` y
   `error_message` real en caso de fallo), **más `update_progress` entre cada
@@ -117,19 +137,19 @@ paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
 - `Dockerfile` con `libgomp1` (dependencia de sistema de SimpleITK, sin la
   cual falla al importar — encontrado construyendo la imagen real, no algo
   documentado de antemano).
-- 26 tests automatizados: unit (funciones puras + adaptador SimpleITK real
-  contra una serie DICOM sintética + orquestación de la tarea con fakes) +
-  **9 de integración con `testcontainers`** (Postgres/MinIO/**Redis** reales)
-  cubriendo `PostgresStudyStatusRepository` (incluido `update_progress`),
+- 34 tests automatizados: unit (funciones puras + adaptador SimpleITK real
+  contra una serie DICOM sintética + orquestación de la tarea con fakes,
+  para los dos caminos DICOM y RAW) + **10 de integración con
+  `testcontainers`** (Postgres/MinIO/**Redis** reales) cubriendo
+  `PostgresStudyStatusRepository` (incluido `update_progress`),
   `PostgresVolumeRepository`, `MinioObjectStorage`
   (`upload_from`/`download_to`) — antes solo se verificaban a mano — y **la
-  orquestación completa de Celery**: `procesar_dicom_task` encolada de
-  verdad vía Redis real (broker + backend, `testcontainers`), consumida por
-  un worker de Celery real (`celery.contrib.testing.worker.start_worker`,
-  sin modo *eager*), que a su vez habla con Postgres/MinIO reales — cierra el
-  último gap que quedaba "solo verificado a mano". `celery_app.py` pasó a
-  100% de cobertura. `ruff` limpio, CI con 3 jobs (`fast`, `integration`,
-  `docker-build`).
+  orquestación completa de Celery, para los dos caminos**:
+  `procesar_dicom_task` y `procesar_volumen_raw_task` encoladas de verdad
+  vía Redis real (broker + backend, `testcontainers`), consumidas por un
+  worker de Celery real (`celery.contrib.testing.worker.start_worker`, sin
+  modo *eager*), que a su vez hablan con Postgres/MinIO reales. `ruff`
+  limpio, CI con 3 jobs (`fast`, `integration`, `docker-build`).
 - **Test contra un DICOM real** (`tests/unit/test_real_dicom_series.py`): una
   serie CT real de 5 slices, des-identificada, incluida localmente por el
   propio paquete `pydicom` (`pydicom.data`, sin red) — no TCIA
@@ -143,24 +163,69 @@ paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
 
 ## `volume-renderer-ts` — frontend de visualización volumétrica
 
-**Estado**: repo propio (`github.com/JamesCordova/volume-renderer-ts`), en su
-commit inicial — un port a TypeScript del render de Three.js de
-`Donitzo/three.js-volume-renderer` (incluido como submódulo de referencia,
-`volume-renderer`, sin tocar). Hoy es una demo standalone que carga muestras
-NIfTI locales (`public/nifti_samples/*.nii.gz`) — **sin ninguna integración
-con el backend todavía**: sin `fetch` al API, sin auth, sin consumir
-sesiones/interacciones/SUS/consentimiento.
+**Estado**: repo propio (`github.com/JamesCordova/volume-renderer-ts`), port
+a TypeScript del render de Three.js de `Donitzo/three.js-volume-renderer`
+(incluido como submódulo de referencia, `volume-renderer`, sin tocar) — ahora
+**con integración real contra `api-repo`**, no solo la demo standalone
+original.
 
-**Implementado y verificado:** nada del lado de integración backend↔frontend
-— el trabajo hecho esta sesión fue del lado del backend (cerrar la decisión
-de formato de volumen a NIfTI, ver `worker-repo`), no tocar este repo.
+**Implementado y verificado:**
+- `src/api/client.ts`: cliente HTTP hacia `api-repo` (sin dependencia de
+  `localStorage`/DOM, token como parámetro — testeable desde Node sin
+  navegador). Cubre registro/login, listar estudios propios, descargar el
+  volumen real (mismo NIfTI que ya sabe leer `nifti-reader-js` — cero parser
+  nuevo), sesiones/interacciones, consentimiento y SUS.
+- `App.ts`: folders de `lil-gui` para cuenta (login/registro), **subir
+  estudio DICOM** (crea + sube cada slice + confirma + poll hasta
+  `ready`/`failed`; acepta también un `.zip` con varios DICOM adentro,
+  descomprimido en el navegador con `fflate` antes de subir — la API/worker
+  nunca se enteran de que hubo un zip, no rompe el diseño "un archivo = una
+  llamada"), **subir volumen RAW** (sin cabecera: el usuario declara
+  dims/dtype/spacing porque el archivo no los trae, sube y confirma vía
+  `confirmar-subida-raw`, encola `procesar_volumen_raw` en `worker-repo`),
+  "Mis Estudios" (lista real, elegir LOD `preview`/`full`, cargar — reemplaza
+  la descarga de muestras locales, y si un estudio falló muestra el motivo
+  real en vez de un mensaje genérico), sesiones/interacciones (abre sesión
+  al cargar un estudio, la cierra al cambiar/cerrar pestaña, registra
+  `rotar_volumen` al terminar de mover la cámara), consentimiento informado,
+  y cuestionario SUS.
+- Verificado: `tsc --noEmit` y `npm run build` sin errores; el cliente HTTP
+  se probó **real** contra el stack completo de `infra-repo` ejecutándolo
+  directo con `node --experimental-strip-types` (sin build) — encontró y
+  corrigió 2 bugs reales de tipado (`endSession`/`recordInteraction` no
+  coincidían con lo que el endpoint real devuelve). El dev server sirve todo
+  sin error.
+- **Probado en un navegador real por el usuario** (no automatizado, ver
+  límite abajo): esto encontró 2 bugs más que ningún script hubiera
+  detectado — el dropdown de estudios colisionaba nombres duplicados (una
+  clave de objeto armada con `"nombre (estado)"`, sin desambiguar — se
+  agregó el id corto a la etiqueta), y `StudyResponse` en `api-repo` nunca
+  exponía `error_message` de un estudio `failed` (el motivo real quedaba
+  solo en Postgres) — se agregó al schema/router con test (143 tests en
+  `api-repo`). También se probó con un archivo de oftalmología real (no
+  CT) y con un `.zip` real de una serie CT (`pydicom.data`) de punta a
+  punta, confirmando que el error para datos no-CT es claro (SimpleITK
+  rechaza explícitamente la falta de geometría 3D) y que el flujo de zip
+  funciona.
+- **Subida de volumen `.raw` verificada de punta a punta**: la prueba de
+  factibilidad inicial (reusar los adaptadores existentes sin tocar código)
+  se convirtió en una vía de subida real completa (`api-repo` +
+  `worker-repo` + UI en `App.ts`) — crear estudio → subir `.raw` → confirmar
+  con `dims=[8,16,16]`, `dtype=uint8`, `spacing=[2.0,1.0,1.0]` → `ready` →
+  NIfTI resultante con `dims:[16,16,16]`, coincide exacto con la geometría
+  física esperada (16×16×16mm resampleados a 1mm isotrópico).
+- **No verificado de forma automatizada**: no hay navegador automatizado en
+  este entorno — el flujo completo *dentro* de la UI real se probó a mano
+  por el usuario, no vía un script mío. Ver README de `volume-renderer-ts`.
 
 **Pendiente explícito:**
-- Toda la integración con `api-repo`: login/registro, descargar el volumen
-  real vía `GET /estudios/{id}/volumen` (en vez de las muestras locales),
-  LOD (elegir `preview`/`full`), sesiones/interacciones (instrumentar la UI
-  para emitir eventos reales), cuestionario SUS y consentimiento informado
-  como pantallas reales.
+- Más tipos de interacción además de `rotar_volumen`/`cargar_volumen` (ej.
+  cambios de paleta/ventana HU) si el análisis de usabilidad de la tesis lo
+  pide — se dejó acotado a lo mínimo significativo.
+- Login real (hoy el password es un input de texto plano de `lil-gui`, sin
+  `type="password"`).
+- Poll automático para estudios `pending`/`processing` en la lista (hoy solo
+  avisa que no está listo).
 
 ## `infra-repo` — orquestación
 
@@ -267,6 +332,26 @@ de formato de volumen a NIfTI, ver `worker-repo`), no tocar este repo.
   `pydicom` para sus pruebas (`pydicom.data`) — cumple el mismo requisito del
   documento original ("no datos propios de pacientes reales sin
   desidentificar"), sin la fragilidad de una dependencia de red externa.
+- **Subida de `.raw`: dos gaps de informacion distintos, no uno** — un `.raw`
+  no solo carece de metadata (dims/dtype/spacing, que el cliente ahora
+  declara), el pipeline previo ademas solo sabia leer series DICOM
+  (`sitk.ImageSeriesReader`). Se resolvio agregando un segundo camino de
+  entrada completo en paralelo (`procesar_volumen_raw`, con su propio
+  endpoint de confirmacion en `api-repo`) en vez de intentar generalizar el
+  camino DICOM existente — mantiene cada camino simple y con su propia
+  logica de validacion, compartiendo solo la parte realmente identica
+  (subir resultado + registrar + marcar succeeded, extraida a
+  `_finish_processing` en `celery_app.py`).
+- **Imagen Docker vieja tras un reinicio de Docker Desktop**: la VM de WSL2
+  que corre el motor de Docker se detuvo a mitad de un build (`docker
+  compose up -d --build`) sin avisar (el comando igual reporto exit 0) --
+  tras reiniciar Docker Desktop, `docker compose up -d` (sin `--build`) NO
+  recreo los contenedores aunque el codigo fuente habia cambiado, dejandolos
+  corriendo con la imagen vieja silenciosamente (sin ningun error visible,
+  el endpoint nuevo simplemente devolvia 404). Se detecto comparando
+  `/openapi.json` real contra las rutas esperadas, no asumiendo que "build
+  exitoso" implicaba "contenedor actualizado". Se resolvio con
+  `docker compose build --no-cache` + `up -d --force-recreate`.
 
 ```bash
 # clonar los 3 repos como hermanos, luego:
