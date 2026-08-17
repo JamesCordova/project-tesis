@@ -114,8 +114,8 @@ Estos controles de `lil-gui` SÍ tienen valor educativo real, aunque hoy estén 
 
 No es un reemplazo de una sola vez. Orden sugerido, cada etapa entregable y verificable por separado:
 
-1. **Andamiaje**: agregar React+Vite al proyecto (`@vitejs/plugin-react`), montar un root de React vacío junto al canvas existente, confirmar que ambos conviven sin romper nada (build + smoke test).
-2. **Cuenta + Biblioteca de estudios**: login/registro y la galería de estudios (ahora visible para todos) en React — la pieza más pedida ahora mismo. `lil-gui` pierde esos folders.
+1. ✅ **Andamiaje**: React 19 + Vite (sin plugin de `@vitejs/plugin-react` -- alcanza con `"jsx": "react-jsx"` en tsconfig, Vite ya transforma JSX/TSX por esbuild), root montado en `#react-root` (overlay `position:fixed` sobre el canvas, `pointer-events:none` con `auto` selectivo por control), Tailwind v4 (`@tailwindcss/vite`) con tokens de tema claro/oscuro en `src/ui/ui.css`, store con **Zustand** (`src/ui/store/theme.ts`). Verificado con `tsc --noEmit`, `vite build` y dev server real.
+2. ✅ **Cuenta + Biblioteca de estudios**: `src/ui/store/axial.ts` (Zustand) reemplaza por completo la lógica de las carpetas "Cuenta Axial" y "Mis Estudios (Axial)" de `lil-gui` -- login/registro/logout, listar/seleccionar/refrescar estudios, cargar el seleccionado. `App.ts` (Three.js) ya no tiene esa lógica: solo registra `setVolumeLoader(loadNiftiFromArrayBuffer)` una vez al iniciar (la única pieza que React no puede hacer por sí solo, cargar bytes NIfTI reales en el canvas) y se suscribe al store para mantener sincronizadas las variables `authToken`/`currentSessionId` que las carpetas de subida/consentimiento/SUS todavía usan (etapas 3 y 5 las migran). Componentes: `src/ui/components/Account.tsx`, `src/ui/components/Library.tsx`. Verificado con `tsc --noEmit`, `vite build`, dev server real sirviendo los módulos nuevos, y un round-trip real contra el backend corriendo (registro -> login -> `listStudies` con una cuenta nueva, confirmando de paso que la biblioteca compartida sigue funcionando).
 3. **Subida** (DICOM/zip/raw) en React, reusando `src/api/client.ts` tal cual (no depende de `lil-gui` ni de React, ya es independiente).
 4. **Ventaneo/paleta/recorte** rediseñados como controles reales en React (sección 3.2) — se sacan de `lil-gui`.
 5. **SUS + Consentimiento** como pantallas/diálogos reales en React.
@@ -123,6 +123,7 @@ No es un reemplazo de una sola vez. Orden sugerido, cada etapa entregable y veri
 
 ## 6. Pendiente explícito
 
-- Definir el store compartido concreto (contexto de React + un `EventTarget`/pub-sub simple, o una librería chica como `zustand` si el estado crece) — decisión de la etapa 1.
-- Diseño visual de la galería de estudios (grilla con miniaturas vs. lista) — no definido todavía.
+- Diseño visual de la galería de estudios (grilla con miniaturas vs. lista) — hoy es un `<select>` simple, suficiente para probar el flujo pero no el diseño final.
 - Si en algún momento se restringe la subida a solo profesor/admin (ver sección 1) — no decidido, se deja abierto.
+- i18n (`react-i18next` propuesto) todavía no se agregó — se pospuso hasta tener más texto real que traducir; se suma en una etapa posterior sin bloquear el resto.
+- **Nota de entorno**: `volume-renderer-ts` usa `pnpm`, no `npm` (hay `pnpm-lock.yaml`) -- instalar con `npm install` rompe el resolver. Y el puerto real de `axial-api` en este entorno es `8090` (ver el hack de puerto en `infra-repo/docker-compose.yml`), no el `8000` por defecto de `DEFAULT_API_BASE_URL` -- ese puerto lo ocupa otro proyecto no relacionado del usuario. `volume-renderer-ts/.env.local` (gitignored) fija `VITE_AXIAL_API_URL=http://localhost:8090` para este entorno.
