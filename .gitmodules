@@ -10,3 +10,6 @@
 [submodule "worker-repo"]
 	path = worker-repo
 	url = https://github.com/JamesCordova/worker-repo
+[submodule "infra-repo"]
+	path = infra-repo
+	url = https://github.com/JamesCordova/infra-axial
