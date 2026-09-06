@@ -27,8 +27,9 @@ no mocks) y haciendo requests HTTP reales contra él.
   MinIO real que cada archivo existe, encola `procesar_dicom` en Redis.
 - `GET /estudios/{id}` → estado actual (`pending`/`processing`/`ready`/`failed`),
   con autorización (dueño o profesor/admin; 403 para otros).
-- `GET /estudios/{id}/volumen` → proxy de streaming del resultado desde MinIO
-  (nunca expone MinIO directo); 409 si aún no está listo.
+- `GET /estudios/{id}/volumen?detail_level=preview|full` → proxy de streaming
+  del resultado desde MinIO (nunca expone MinIO directo); 409 si aún no está
+  listo, 422 si `detail_level` es inválido.
 - `/health`, `/health/ready` (liveness/readiness reales, con chequeo a
   Postgres).
 - Alembic con 4 migraciones aplicadas (`users`, `studies`, `processing_tasks`,
@@ -36,7 +37,7 @@ no mocks) y haciendo requests HTTP reales contra él.
   igual.
 - `Dockerfile` multi-stage con `uv`; imagen construida y corrida contra
   Postgres/Redis/MinIO reales en contenedores separados.
-- 41 tests automatizados (unit con fakes + API con `TestClient`), 88%+
+- 43 tests automatizados (unit con fakes + API con `TestClient`), 88%+
   cobertura, `ruff` limpio, CI en GitHub Actions (tests + migraciones +
   build de imagen Docker).
 
@@ -54,25 +55,28 @@ no mocks) y haciendo requests HTTP reales contra él.
 
 **Implementado y verificado:**
 - Pipeline: cargar serie DICOM (SimpleITK) → normalizar Hounsfield units
-  (función pura en `domain/`) → resamplear a espaciado isotrópico.
+  (función pura en `domain/`) → resamplear a espaciado isotrópico, **una vez
+  por nivel de detalle (LOD)**. Por defecto genera `preview` (4mm de
+  espaciado) y `full` (1mm) a partir del mismo volumen normalizado — la carga
+  y normalización (el costo mayor) se hacen una sola vez.
 - Descarga los archivos desde MinIO (mismas *keys* que subió `api-repo`) a un
   directorio temporal que se autolimpia.
-- Sube el volumen resultante (`.npz` de numpy — **no** es la decisión final
-  de formato, ver pendientes) de vuelta a MinIO y registra la fila en
-  `volumes`.
+- Sube **cada nivel de detalle** (`.npz` de numpy — **no** es la decisión
+  final de formato, ver pendientes) de vuelta a MinIO por separado y registra
+  una fila en `volumes` por cada uno; si algo falla a mitad, no queda ninguna
+  fila registrada a medias (las subidas se completan todas antes de tocar
+  Postgres).
 - Refleja el progreso en Postgres: `studies.status` + `processing_tasks`
   (`start_processing`/`mark_succeeded`/`mark_failed`, con `attempt_number` y
   `error_message` real en caso de fallo).
 - `Dockerfile` con `libgomp1` (dependencia de sistema de SimpleITK, sin la
   cual falla al importar — encontrado construyendo la imagen real, no algo
   documentado de antemano).
-- 10 tests automatizados (funciones puras + adaptador real contra una serie
+- 11 tests automatizados (funciones puras + adaptador real contra una serie
   DICOM sintética generada con `pydicom` + orquestación de la tarea con
   fakes), `ruff` limpio, CI con build de imagen Docker.
 
 **Pendiente explícito:**
-- Niveles de detalle (LOD) de preview — no existe, solo se genera la versión
-  `full`.
 - El formato de serialización del volumen (`.npz`) es una decisión de
   conveniencia para probar el mecanismo completo, no la decisión final
   (NRRD/NIfTI/binario propio siguen abiertos, dependen de la elección de
