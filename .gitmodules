@@ -7,3 +7,6 @@
 [submodule "api-repo"]
 	path = api-repo
 	url = https://github.com/JamesCordova/api-repo
+[submodule "worker-repo"]
+	path = worker-repo
+	url = https://github.com/JamesCordova/worker-repo
