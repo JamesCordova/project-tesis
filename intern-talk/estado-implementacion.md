@@ -7,6 +7,44 @@
 > este es un corte de estado — se desactualiza con cada sesión de trabajo, no
 > se mantiene línea por línea.
 
+## Avance 2026-11-25 — núcleo de la hipótesis (plan de implementación A, B, C, F)
+
+Implementado según `plan-implementacion.md` (detalle y verificación en
+`volume-renderer-ts/README.md` y `backend-repo/tools/README.md`):
+
+- **A — shader**: Δs en vóxeles sobre grilla fija, FT RGBA con corrección de
+  opacidad, terminación temprana, salto de espacio vacío (bloques 8³ + borde),
+  paso adaptativo, C0–C4/REF en `src/renderer/configs.ts`, cámara ortográfica.
+- **F — cargador**: Web Worker, orientación por qform/sform con convención
+  única (+X izquierda del paciente, +Y superior, +Z anterior), normalización
+  HU/mín–máx, tipos NIfTI completos, límite de textura 3D.
+- **B — medición**: marcas de carga, `window.__axial`, modo `?bench=1`
+  (carga / FPS con trayectoria determinista / captura en mosaicos),
+  `backend-repo/tools` con runner Playwright, SSIM y estadística (Friedman,
+  Wilcoxon-Holm, bootstrap, hipótesis).
+- **C — fantasmas**: NIfTI/DICOM/RAW con geometría conocida y defectos, más
+  lecturas de referencia independientes (19 tests).
+- Verificado en Edge + GPU Intel: CP-R01 (error ≤ 0,65 %), CP-R02 (3
+  orientaciones idénticas), CP-R03 (exacto), C2 ≡ C0 píxel a píxel, SSIM de
+  C4 frente a REF ≥ 0,98 en el torso sintético.
+- Hallazgo: sin vsync, Chromium encola fotogramas sin esperar a la GPU (FPS
+  falsos y TDR); el arnés sincroniza cada fotograma.
+- `backend-repo` (monolito, D) ya existía en el remoto; estaba sin
+  inicializar localmente (`git submodule update --init backend-repo`).
+- Datos reales: `axial-datasets` (15 CT abiertos: TCIA, Slicer, niivue,
+  klacansky, open-terrain con decodificador PVM/DDS propio) y `axial-upload`
+  (al backend por la API). Con ellos se encontraron y corrigieron dos bugs del
+  monolito: cortes DICOM apilados en orden de archivo (z mal) y orientación
+  perdida (E.2, ahora grilla canónica en el remuestreo).
+- Perfil B: la laptop tiene RTX 3050; el runner fuerza la GPU con banderas de
+  Chromium. Corrida de validación vía backend en ambos perfiles: hipótesis
+  cumplida con holgura (C4 full ≥ 101 FPS en Intel, ≥ 370 en RTX 3050; SSIM ≥ 0,97).
+- SUS/USEQ irán en Google Forms (decisión de James): G se reduce a lo que
+  quede en la app.
+- Falta: el resto de E (validación de serie/RAW/NIfTI, decisiones abiertas),
+  H (PoC OE2) y la medición oficial (5 repeticiones, 10 visitas, todas las
+  configuraciones, Chrome y Firefox).
+
 ## Resumen ejecutivo
 
 Existen 3 repos de backend (`api-repo`, `worker-repo`, `infra-repo`, todos con
