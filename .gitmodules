@@ -15,4 +15,4 @@
 	url = https://github.com/JamesCordova/infra-axial
 [submodule "backend-repo"]
 	path = backend-repo
-	url = https://github.com
+	url = https://github.com/jamesCordova/backend-repo
