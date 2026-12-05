@@ -7,6 +7,41 @@
 > este es un corte de estado — se desactualiza con cada sesión de trabajo, no
 > se mantiene línea por línea.
 
+> **Arquitectura final (actualizado 2026-12-05):** el backend que se usa y se mide es el
+> **monolito `backend-repo`** (FastAPI + procesamiento en `ProcessPoolExecutor`, Postgres,
+> almacenamiento local o MinIO; `docker compose up -d` en `backend-repo`, API en
+> `http://localhost:8000`). Los repos `api-repo`, `worker-repo` e `infra-repo` (arquitectura
+> de 5 servicios con Celery/Redis) son **históricos**: se fusionaron en el monolito (ver
+> `backend-repo/README.md`, "De 5 servicios a 3") y ya no se mantienen. Las secciones de
+> más abajo que hablan de ellos describen esa etapa anterior; sus "Pendiente explícito:
+> ninguno" se refieren a ese momento, no al estado actual. El frontend es
+> `volume-renderer-ts` (rama `feat/validacion-datos-reales`).
+
+## Avance 2026-12-05 — traspaso a la laptop (T0–T4 de `handoff-laptop-implementacion.md`)
+
+- **T0 (resguardo y verificación):**
+  - Copia de los resultados en `C:\Users\james\respaldos\tools_out_resultados_2026-12-05.tar.gz` (687 MB; sin `datasets*`, que se pueden volver a descargar). **Hay que copiarla fuera de la laptop.**
+  - Tests de `tools`: 31 pasan.
+- **T1 (PoC OE2):**
+  - Medida en los perfiles A y B: 136 de 136 páginas sin fallos.
+  - Resultados y salvedades en `resultados-poc-oe2.md`. Código en `volume-renderer-ts/poc/` y en `tools/src/axial_tools/{run_poc,poc_stats}.py`.
+  - El arnés reproduce la medición oficial: C0 dentro de ±1,4 %.
+- **T2 (CP-F01..F10 automatizados):** `backend-repo/tests/validation/` (`uv run pytest tests/validation`). Resultado: **19 pasan y 1 falla de forma esperada (xfail estricto)**.
+  - El test `test_cp_f07_raw_mismo_mundo_que_el_nifti_equivalente` documenta un **hallazgo** en la orientación de los RAW:
+    - Un RAW sin cabecera recibe dirección identidad LPS (x hacia la izquierda del paciente).
+    - El fantasma `raw_geometrico_int16_le.raw` se generó como "idéntico a `geometrico_aniso.nii.gz`", que está en RAS (x hacia la derecha).
+    - Resultado: el RAW sale espejado en x respecto de su NIfTI equivalente.
+  - No es un error de lectura: en el espacio de índices los valores son iguales (el otro test de F07 pasa). Es una **convención pendiente de decidir**: documentar "RAW = LPS", o convertirlo a RAS como hacen los NIfTI sin orientación. No se cambió el backend.
+  - Los fantasmas cubren F01–F10. F06 se probó además con la serie coronal real de CPTAC.
+  - El 4D se lee como "primer volumen con advertencia" (decisión de James), y ya estaba cubierto por los tests existentes.
+  - Suite completa del backend: 249 pasan, 1 xfail. Hay 13 errores en `tests/processing/integration`, que son de entorno: `testcontainers` no puede bajar `minio/minio:latest` ("pull access denied"). No tienen que ver con estos cambios.
+- **T3 (casos manuales):** checklist en `checklist-casos-manuales.md`.
+  - CP-M01..M05 quedan para James, a mano en Firefox.
+  - CP-R04 tiene capturas reproducibles (`tools/src/axial_tools/cp_r04.py`, salida en `out/cp_manual/cp_r04/`) y una observación preliminar de coincidencia, a confirmar.
+- **T4 (documentación):** este documento, `volume-renderer-ts/README.md` y `poc/README.md`.
+  - Los cuatro archivos Docker que el traspaso pedía versionar en `volume-renderer-ts` **no existen** en esta máquina.
+  - El `main` local de `volume-renderer-ts` (f8fa12f) es ancestro de la rama de trabajo.
+
 ## Avance 2026-11-25 — núcleo de la hipótesis (plan de implementación A, B, C, F)
 
 Implementado según `plan-implementacion.md` (detalle y verificación en
@@ -152,7 +187,7 @@ paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
   total en el job rápido (sin Docker), `ruff` limpio, CI con 4 jobs (`fast`,
   `integration`, `migrations`, `docker-build`).
 
-**Pendiente explícito:** ninguno.
+**Pendiente explícito:** ninguno *(histórico: este repo fue reemplazado por el monolito `backend-repo`; ver la nota al inicio).*
 
 ## `worker-repo` — Celery, procesamiento DICOM
 
@@ -215,7 +250,7 @@ paquete que usa `volume-renderer-ts`), confirmando `isNIFTI() === true` y
   archivo, el spacing real, y que el pipeline completo corre sobre datos
   reales.
 
-**Pendiente explícito:** ninguno.
+**Pendiente explícito:** ninguno *(histórico: este repo fue reemplazado por el monolito `backend-repo`; ver la nota al inicio).*
 
 ## `volume-renderer-ts` — frontend de visualización volumétrica
 
