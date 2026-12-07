@@ -1,0 +1,53 @@
+vars: {d2-config: {layout-engine: elk; theme-id: 0; pad: -30}}
+classes: {
+  caja: {width: 240; height: 96; style: {fill: "#FFFFFF"; stroke: "#2F5597"; font-color: "#1A1A1A"; font-size: 20; border-radius: 6; bold: false}}
+  datos: {shape: cylinder; width: 150; height: 100; style: {fill: "#FFF6E0"; stroke: "#A87800"; font-color: "#1A1A1A"; font-size: 20; bold: false}}
+  zona: {style: {fill: "#EAF1FB"; stroke: "#2F5597"; font-color: "#1A1A1A"; font-size: 24; border-radius: 8}}
+  oculto: {label: ""; style: {fill: transparent; stroke: transparent}}
+  vacio: {label: ""; width: 240; height: 96; style.opacity: 0}
+  flecha: {style: {stroke: "#444444"; font-size: 18; font-color: "#1A1A1A"; italic: false}}
+}
+todo: {
+  class: oculto
+  grid-columns: 1
+  vertical-gap: 70
+  entrada: {
+    class: oculto
+    grid-rows: 1
+    horizontal-gap: 70
+    estudio: "Estudio CT\nDICOM, NIfTI o RAW" {class: caja}
+    v1.class: vacio
+    v2.class: vacio
+  }
+  servidor: Servidor {
+    class: zona
+    grid-rows: 1
+    horizontal-gap: 70
+    api: "API\nFastAPI" {class: caja}
+    datos: {
+      class: oculto
+      grid-columns: 1
+      grid-gap: 45
+      arch: Archivos {class: datos}
+      bd: PostgreSQL {class: datos}
+    }
+    proc: "Procesamiento\nen procesos separados" {class: caja}
+    api -> proc: tarea {class: flecha}
+    api <-> datos.arch {class: flecha}
+    api <-> datos.bd {class: flecha}
+    proc <-> datos.arch {class: flecha}
+    proc -> datos.bd {class: flecha}
+  }
+  navegador: Navegador {
+    class: zona
+    grid-rows: 1
+    horizontal-gap: 70
+    prep: "Preparación del\nvolumen (Web Worker)" {class: caja}
+    ray: "Raycasting en la GPU\n(WebGL 2.0)" {class: caja}
+    exp: "Exploración: rotar,\nampliar, cortar\ny ajustar contraste" {class: caja}
+    prep -> ray {class: flecha}
+    ray <-> exp {class: flecha}
+  }
+  entrada.estudio -> servidor.api: subida {class: flecha}
+  servidor.api -> navegador.prep: "NIfTI comprimido\n(preview o full)" {class: flecha}
+}

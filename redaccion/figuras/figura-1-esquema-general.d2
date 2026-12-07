@@ -1,0 +1,13 @@
+direction: down
+vars: {d2-config: {layout-engine: elk; theme-id: 0; pad: 20}}
+classes: {
+  etapa: {width: 620; height: 92; style: {fill: "#EAF1FB"; stroke: "#2F5597"; font-color: "#1A1A1A"; font-size: 20; border-radius: 6; bold: false}}
+  eval: {width: 620; height: 92; style: {fill: "#EAF5EA"; stroke: "#3B7D3B"; font-color: "#1A1A1A"; font-size: 20; border-radius: 6; bold: false}}
+}
+(** -> **)[*].style.stroke: "#444444"
+e1: "1. Obtención de los datos\nEstudios abiertos (DICOM, NIfTI y RAW) y volúmenes sintéticos" {class: etapa}
+e2: "2. Procesamiento\nValidación, conversión a UH y remuestreo (preview y full)" {class: etapa}
+e3: "3. Renderizado volumétrico\nRaycasting y técnicas de aceleración" {class: etapa}
+e4: "4. Interacción y exploración\nRotar, ampliar, cortar y ajustar el contraste" {class: etapa}
+e5: "5. Evaluación técnica\nValidación, FPS, tiempo de carga, SSIM y navegadores" {class: eval}
+e1 -> e2 -> e3 -> e4 -> e5

@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 556" width="1000" height="556" font-family="Segoe UI, Arial, sans-serif"><defs><marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444444"/></marker><marker id="r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#B3261E"/></marker><marker id="v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3B7D3B"/></marker></defs><rect width="1000" height="556" fill="#fff"/><circle cx="42" cy="122" r="13" fill="#2F5597"/><path d="M18,170 a24,28 0 0 1 48,0 z" fill="#2F5597"/>
+<text x="42" y="193.6" font-size="16" font-weight="400" text-anchor="middle" fill="#1A1A1A">Usuario</text>
+<rect x="100" y="40" width="306" height="508" rx="8" fill="#EAF1FB" stroke="#2F5597" stroke-width="2"/>
+<text x="253.0" y="25.9" font-size="17" font-weight="700" text-anchor="middle" fill="#2F5597">Navegador (cliente)</text>
+<path d="M99.5,150.0 L74,150" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<path d="M99.5,150.0 L125,150" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<rect x="128" y="60" width="260" height="172" rx="6" fill="#fff" stroke="#2F5597" stroke-width="2"/>
+<text x="258.0" y="151.9" font-size="17" font-weight="400" text-anchor="middle" fill="#1A1A1A"></text>
+<text x="258" y="121.6" font-size="17" font-weight="600" text-anchor="middle" fill="#1A1A1A">Interfaz web</text>
+<text x="258" y="144.1" font-size="15" font-weight="400" text-anchor="middle" fill="#2F5597">React</text>
+<text x="258" y="165.6" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">subir estudios, elegir uno</text>
+<text x="258" y="183.0" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">y explorarlo</text>
+<rect x="128" y="292" width="260" height="96" rx="6" fill="#fff" stroke="#2F5597" stroke-width="2"/>
+<text x="258.0" y="345.9" font-size="17" font-weight="400" text-anchor="middle" fill="#1A1A1A"></text>
+<text x="258" y="324.2" font-size="17" font-weight="600" text-anchor="middle" fill="#1A1A1A">Raycasting en la GPU</text>
+<text x="258" y="346.8" font-size="15" font-weight="400" text-anchor="middle" fill="#2F5597">Three.js y WebGL 2.0</text>
+<text x="258" y="368.3" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">genera la imagen 3D</text>
+<rect x="128" y="436" width="260" height="96" rx="6" fill="#fff" stroke="#2F5597" stroke-width="2"/>
+<text x="258.0" y="489.9" font-size="17" font-weight="400" text-anchor="middle" fill="#1A1A1A"></text>
+<text x="258" y="468.2" font-size="17" font-weight="600" text-anchor="middle" fill="#1A1A1A">Preparación del volumen</text>
+<text x="258" y="490.8" font-size="15" font-weight="400" text-anchor="middle" fill="#2F5597">Web Worker</text>
+<text x="258" y="512.3" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">lee el NIfTI sin congelar la página</text>
+<path d="M258.0,262.0 L258,236" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<path d="M258.0,262.0 L258,288" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<text x="270" y="267.1" font-size="14.5" font-weight="400" text-anchor="start" fill="#444444">controles e imagen</text>
+<path d="M258,434 V392" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<text x="270" y="419.1" font-size="14.5" font-weight="400" text-anchor="start" fill="#444444">vóxeles</text>
+<rect x="586" y="40" width="408" height="508" rx="8" fill="#EAF1FB" stroke="#2F5597" stroke-width="2"/>
+<text x="790.0" y="25.9" font-size="17" font-weight="700" text-anchor="middle" fill="#2F5597">Servidor (backend)</text>
+<rect x="604" y="60" width="148" height="472" rx="6" fill="#fff" stroke="#2F5597" stroke-width="2"/>
+<text x="678.0" y="301.9" font-size="17" font-weight="400" text-anchor="middle" fill="#1A1A1A"></text>
+<text x="678" y="254.1" font-size="17" font-weight="600" text-anchor="middle" fill="#1A1A1A">API</text>
+<text x="678" y="276.6" font-size="15" font-weight="400" text-anchor="middle" fill="#2F5597">FastAPI</text>
+<text x="678" y="298.2" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">recibe los</text>
+<text x="678" y="315.6" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">estudios y</text>
+<text x="678" y="333.0" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">entrega los</text>
+<text x="678" y="350.4" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">volúmenes</text>
+<path d="M800,70 V172 A90.0,14 0 0 0 980,172 V70" fill="#FFF6E0" stroke="#A87800" stroke-width="2"/><ellipse cx="890.0" cy="70" rx="90.0" ry="14" fill="#FFF6E0" stroke="#A87800" stroke-width="2"/>
+<text x="890.0" y="133.6" font-size="16" font-weight="400" text-anchor="middle" fill="#1A1A1A"></text>
+<text x="890" y="103.6" font-size="17" font-weight="600" text-anchor="middle" fill="#1A1A1A">Base de datos</text>
+<text x="890" y="126.1" font-size="15" font-weight="400" text-anchor="middle" fill="#2F5597">PostgreSQL</text>
+<text x="890" y="147.6" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">usuarios, estado y</text>
+<text x="890" y="165.0" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">avance del estudio</text>
+<rect x="800" y="236" width="180" height="120" rx="6" fill="#fff" stroke="#2F5597" stroke-width="2"/>
+<text x="890.0" y="301.9" font-size="17" font-weight="400" text-anchor="middle" fill="#1A1A1A"></text>
+<text x="890" y="271.6" font-size="17" font-weight="600" text-anchor="middle" fill="#1A1A1A">Procesamiento</text>
+<text x="890" y="294.1" font-size="15" font-weight="400" text-anchor="middle" fill="#2F5597">Python, proceso aparte</text>
+<text x="890" y="315.6" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">valida, convierte</text>
+<text x="890" y="333.0" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">y remuestrea</text>
+<path d="M800,420 V522 A90.0,14 0 0 0 980,522 V420" fill="#FFF6E0" stroke="#A87800" stroke-width="2"/><ellipse cx="890.0" cy="420" rx="90.0" ry="14" fill="#FFF6E0" stroke="#A87800" stroke-width="2"/>
+<text x="890.0" y="483.6" font-size="16" font-weight="400" text-anchor="middle" fill="#1A1A1A"></text>
+<text x="890" y="464.5" font-size="17" font-weight="600" text-anchor="middle" fill="#1A1A1A">Archivos</text>
+<text x="890" y="486.6" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">estudios originales</text>
+<text x="890" y="504.0" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">y volúmenes NIfTI</text>
+<path d="M775.0,124.0 L754,124" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<path d="M775.0,124.0 L796,124" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<path d="M754,296 H796" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<path d="M775.0,474.0 L754,474" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<path d="M775.0,474.0 L796,474" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<path d="M890,234 V190" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<text x="902" y="217.1" font-size="14.5" font-weight="400" text-anchor="start" fill="#444444">avance</text>
+<path d="M890.0,381.0 L890,360" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<path d="M890.0,381.0 L890,402" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<text x="496" y="94.6" font-size="16" font-weight="600" text-anchor="middle" fill="#1A1A1A">1. Subir estudio</text>
+<text x="496" y="125.1" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">DICOM, NIfTI o RAW</text>
+<text x="496" y="184.6" font-size="16" font-weight="600" text-anchor="middle" fill="#1A1A1A">2. Consultar avance</text>
+<text x="496" y="215.1" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">y advertencias</text>
+<text x="496" y="474.6" font-size="16" font-weight="600" text-anchor="middle" fill="#1A1A1A">3. Descargar volumen</text>
+<text x="496" y="505.1" font-size="14.5" font-weight="400" text-anchor="middle" fill="#444444">NIfTI, preview o full</text>
+<path d="M390,104 H600" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<path d="M495.0,194.0 L390,194" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<path d="M495.0,194.0 L600,194" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/>
+<path d="M602,484 H392" fill="none" stroke="#444444" stroke-width="2.4" stroke-dasharray="" marker-end="url(#g)"/></svg>

@@ -1,0 +1,9 @@
+# Copia del backend solo para grabar la demostracion (base y archivos propios, puerto 8020).
+# Desde backend-repo:
+#   docker compose -p axial-demo -f docker-compose.yml -f ../redaccion/presentacion/demo-compose.yml up -d
+#   (para apagarla, lo mismo con "stop" en lugar de "up -d")
+services:
+  app:
+    image: axial-backend-app:latest
+    ports: !override
+      - "8020:8000"
