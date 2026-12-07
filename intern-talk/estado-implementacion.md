@@ -17,6 +17,16 @@
 > ninguno" se refieren a ese momento, no al estado actual. El frontend es
 > `volume-renderer-ts` (rama `feat/validacion-datos-reales`).
 
+## Avance 2026-12-06 — correcciones previas a la redacción
+
+Reemplaza lo que dice la sección siguiente sobre CP-F07 y CP-R04.
+
+- **CP-F07:** convención decidida, **un RAW sin cabecera se interpreta en LPS** (x hacia la izquierda del paciente, y hacia posterior, z hacia superior). El backend no cambió; el test ahora verifica la convención. `tests/validation`: **20 pasan, sin xfail**.
+- **CP-R04:** las capturas de NiiVue del 2026-12-05 estaban mal (vista posterior y mitad posterior quitada). Corregido en `cp_r04.py`; las válidas están en `out/cp_manual/cp_r04_2026-12-06/` y coinciden con el visor.
+- **CP-R01..R03:** superados en Chrome 158, Edge 158 y Firefox 159 (build de Playwright), error máximo 0,65 % (`out/validacion/`, 2026-11-28).
+- **Usabilidad (OE5):** fuera de alcance por decisión de James.
+- **Pendiente:** CP-M01..M05 a mano.
+
 ## Avance 2026-12-05 — traspaso a la laptop (T0–T4 de `handoff-laptop-implementacion.md`)
 
 - **T0 (resguardo y verificación):**

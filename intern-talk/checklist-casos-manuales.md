@@ -55,6 +55,29 @@ usan los dos niveles.
 | CP-M04 | 1) Preset de FT = `hueso`, luego `piel`, luego `tejido_blando`. 2) Con `hueso`: `Palette Min` = 0,30 y `Palette Max` = 0,45; luego volver a 0 / 1. | La imagen cambia según el preset y el rango fijado (con el rango estrecho se ve solo el hueso, con más contraste). | | | | `cp_m04_<preset>.png` |
 | CP-M05 | 1) Biblioteca: `full`. 2) Clic en "tcia_lidc_0001". 3) Volver a `preview` y cargar otra vez. | Se carga el nivel pedido: la tarjeta seleccionada muestra `full` / `preview` y el full se ve claramente más nítido. (Opcional: F12 > Red, la petición `…/volumen?detail_level=full`.) | | | | `cp_m05_full.png`, `_preview.png` |
 
+### 3.1 Ejecución automatizada (2026-12-06)
+
+```bash
+cd backend-repo/tools     # backend :8000 y visor :5199 levantados
+uv run python -m axial_tools.cp_m --out out/cp_manual/cp_m_<fecha>
+```
+
+El script maneja los controles reales de la interfaz. Los 5 casos pasan en Chrome 158, Edge 158 y
+Firefox 159 (el de Playwright, no el estable), con la GPU integrada. Capturas, `resultados.json` y
+`resumen_<navegador>.png` en `out/cp_manual/cp_m_2026-12-06_corregido/`. **James dio el visto bueno a
+las capturas CP-M (las de `cp_m_2026-12-06/`, previas a la corrección) y a CP-R04 el 2026-12-06.**
+
+- CP-M02 se hace en full: en preview (4 mm) el tope de 2 mm deja el mismo paso al interactuar.
+- **Defecto encontrado y corregido el 2026-12-06:** si se abre un estudio antes de que termine la demo inicial
+  (humo), el `.then` de `loadSample` en `App.ts` apagaba la función de transferencia del estudio y los
+  presets no hacían nada. Se ve en `cp_m_ensayo3` y `cp_m_ensayo4`. El modo bench no carga la demo,
+  así que las mediciones no se ven afectadas. Los 5 casos pasan
+  sin esperar a la demo y también con ella en pantalla (`--esperar-demo`, `…_corregido_con_demo/`).
+- Consentimiento y SUS quedan ocultos en el panel; se muestran con `VITE_AXIAL_ENCUESTA=1`.
+- Selector "Resaltar tejido" (hueso, tejido blando, pulmón, piel) agregado abajo al centro; CP-M04 lo usa.
+  Los 5 casos pasan en los tres navegadores (`out/cp_manual/cp_m_2026-12-06_selector/`, las más recientes).
+- Las rayas detrás del cuerpo en full son la camilla del tomógrafo (unos 400 UH), no un error.
+
 ## 4. CP-R04: comparación cualitativa con NiiVue
 
 Objetivo (Tabla 11): mismo volumen, **igual vista, plano de recorte y rango de contraste**;
@@ -62,33 +85,36 @@ se espera coincidencia visual de estructuras, orientación y plano de recorte. N
 comparación de sombreado: NiiVue usa otro modelo de iluminación (por eso el SSIM del 4.1.2 usa
 como referencia el propio renderizador y no un visor externo).
 
-### 4.1 Capturas reproducibles (ya tomadas el 2026-12-05, Chrome 158, perfil B)
+### 4.1 Capturas reproducibles (2026-12-06, Chrome 158, perfil B)
 
 ```bash
 cd backend-repo/tools     # backend :8000, visor :5199 y PoC :5299 levantados (poc/README.md)
-uv run python -m axial_tools.cp_r04 --out out/cp_manual/cp_r04
+uv run python -m axial_tools.cp_r04 --out out/cp_manual/cp_r04_<fecha>
 ```
 
-Hace las dos capturas sobre el mismo `.nii.gz` que sirve el backend:
+Hace las capturas sobre el mismo `.nii.gz` que sirve el backend:
 - **Visor propio:** `?bench=1&mode=capture&configs=REF&views=bench/views_cp_r04.json`.
-- **NiiVue:** la página de la PoC con `&probe=1&shot=1&clip=0,0,0`.
+- **NiiVue:** la página de la PoC con `&probe=1&shot=1&az=180&clip=0,180,0`.
 
-Las imágenes quedan en `out/cp_manual/cp_r04/capture/`. La exploración de los planos de
-NiiVue (azimut 0, 90, 180 y 270) está en `out/cp_manual/cp_r04_exploracion/`: con azimut 0
-se quita la mitad anterior, igual que `max z = 0,5` en el visor.
+Las imágenes válidas están en `out/cp_manual/cp_r04_2026-12-06/capture/`.
 
-| Caso | Visor | Volumen / nivel | Vista | Recorte | Contraste | Captura | ¿Coinciden estructuras, orientación y recorte? |
-|---|---|---|---|---|---|---|---|
-| CP-R04 | Axial (este trabajo) | Tórax LIDC full (360×360×332) | Anterior, cámara a 2,6 en +Z, FOV 45 | Mitad anterior quitada (`clip.max z = 0,5`) | Ventana [-16,4; 641,4] HU (`window` 0,246–0,407), preset `hueso` | `cp_r04/capture/cp_r04__REF@0.25.png` (y `cp_r04_sin_recorte__…`) | Preliminar (Claude, a confirmar por James): **sí**. |
-| CP-R04 | NiiVue 0.69.0 | Tórax LIDC full (mismo `.nii.gz` del backend) | Anterior (azimut 0, elevación 0) | `setClipPlane([0, 0, 0])`: mitad anterior quitada | `cal_min`/`cal_max` −16,4 / 641,4 HU, colormap gris | `cp_r04/capture/niivue_clip_0_0_0.png` | (misma fila) |
+> **Corrección (2026-12-06):** no usar las capturas de NiiVue del 2026-12-05 (`cp_manual/cp_r04/`
+> y `cp_r04_exploracion/`). Con azimut 0 NiiVue mira desde atrás, y el plano `0,0,0` quita la
+> mitad posterior, así que no mostraban la misma vista ni el mismo corte que el visor.
 
-Detalle de la observación preliminar:
-- En las dos capturas se ve el interior del tórax desde adelante: raíz aórtica, corazón, aorta descendente y abdominal, y costillas posteriores.
-- La aorta descendente aparece a la derecha de la imagen respecto de la raíz aórtica, es decir, a la izquierda del paciente en vista anterior.
-- El órgano grande del hemiabdomen superior aparece del mismo lado en los dos visores.
+| Visor | Volumen / nivel | Vista | Recorte | Contraste | Captura |
+|---|---|---|---|---|---|
+| Axial (este trabajo) | Tórax LIDC full (360×360×332) | Anterior, cámara a 2,6 en +Z, FOV 45 | Mitad anterior quitada (`clip.max z = 0,5`) | Ventana [-16,4; 641,4] HU (`window` 0,246–0,407), preset `hueso` | `cp_r04__REF@0.25.png` (y `cp_r04_sin_recorte__…`) |
+| NiiVue 0.69.0 | El mismo `.nii.gz` | Anterior (azimut 180, elevación 0) | Mitad anterior quitada (`setClipPlane([0, 180, 0])`) | `cal_min`/`cal_max` −16,4 / 641,4 HU, colormap gris | `niivue_clip_0_180_0.png` |
+
+**Resultado: coinciden estructuras, orientación y plano de recorte** (confirmado por
+James el 2026-12-06). En las dos capturas:
+- Se ven la columna, las costillas posteriores, las escápulas y los dos riñones.
+- La aorta descendente y el bazo quedan a la derecha de la imagen (izquierda del paciente).
+- El plano corta a la misma altura el cayado aórtico y la aurícula izquierda.
 
 Lo que **no** coincide, y es esperable:
-- **Apariencia:** NiiVue con colormap gris muestra también los tejidos blandos, mientras que el preset `hueso` del visor tiene otra rampa de opacidad y otro color.
-- **Encuadre:** NiiVue usa un lienzo de 1920×1080 y el visor una captura de 1024×1024.
-
-Para cerrar el caso, mira las dos imágenes, confirma o corrige la observación y anótala en la tesis.
+- **Apariencia:** NiiVue con colormap gris muestra también tejidos blandos (el hígado, por
+  ejemplo); el preset `hueso` del visor tiene otra rampa de opacidad y otro color.
+- **Encuadre:** NiiVue usa un lienzo de 1920×1080 y el visor una captura de 1024×1024; la
+  proyección también difiere.

@@ -23,6 +23,11 @@ a ser el stent. Esos cambios de texto son los más importantes de esta lista.
   remuestrea a espaciado uniforme **y** se registra una advertencia
   consultable (no se rechaza). Cortes duplicados y mezcla de series si se
   rechazan.
+- **Orientación de los RAW (CP-F07, decidido el 2026-12-06).** Un RAW no trae
+  orientación: se interpreta en LPS (x hacia la izquierda del paciente, y hacia
+  posterior, z hacia superior). Decirlo en 3.3.2 (Tabla 9) y en RF02.
+- **Usabilidad fuera de alcance (2026-12-06).** Quitar OE5, RF09, RNF04, SUS y
+  USEQ, 4.1.3, y sus filas en el cronograma y la matriz de trazabilidad.
 - **NIfTI 4D.** El visor ya los muestra (atlas temporal) pero **sin las
   tecnicas de aceleracion** (solo aplican a volumenes estaticos). En el
   backend: se procesa el primer volumen con advertencia (decision por

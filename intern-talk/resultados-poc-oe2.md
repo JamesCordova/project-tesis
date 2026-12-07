@@ -99,6 +99,7 @@ FPS mediana (P1) [IC 95 %] · carga en frío, mediana en ms [IC 95 %]. n = 5 sal
 - **Encuadre:**
   - La cámara de vtk.js y Cornerstone3D reproduce la del visor: vista anterior a 1,3 veces la extensión máxima, con FOV 45°.
   - NiiVue no expone distancia ni FOV. Se usó `volScaleMultiplier` 1,25 para que el tórax ocupe aproximadamente los mismos píxeles en pantalla (~925 px de alto), y la trayectoria se tradujo a azimut y escala.
+  - NiiVue empezó la trayectoria en la vista posterior (azimut 0), no en la anterior como las demás. El giro es de 360°, así que recorre los mismos ángulos, pero los 10 s de acercar y alejar los hizo desde atrás. Se espera un efecto pequeño en sus FPS; no se midió.
   - Las capturas del primer fotograma de cada biblioteca (repetición 0) están en `out/poc_oe2/chrome__<perfil>/<vol>__<nivel>/capture/` y muestran que todas dibujan el volumen.
 - **El harness reproduce la medición oficial** (`out/medicion_confirmatoria`, mediana de FPS). La diferencia se mantiene en ±2 %, salvo C4 en tórax preview, perfil B (−5,8 %):
 
